@@ -1,0 +1,4 @@
+captures v0.2
+2026-12-08T20:07:09.196Z
+draws=172
+erreurs=aucune
