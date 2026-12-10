@@ -1,0 +1,442 @@
+// ============================================================
+// GOMIES — fall.js : FallDriver (un par joueur).
+// Spawn en haut du tube (palier DROP_TIER), pilotage horizontal,
+// CULBUTES LIBRES (rotation 100 % physique : vitesse angulaire
+// aléatoire au spawn, couple de contact à chaque choc, le Gomie
+// peut tomber tête la première), dégâts d'obstacles + knockback
+// (∝ vitesse d'impact réelle), atterrissage (gros squash +
+// poussière), handoff body+view vers arenaSim, compteur de
+// lâchers (fallsPerPlayer).
+// RÈGLE : un Gomie n'est JAMAIS éliminé pendant la chute.
+// ============================================================
+import * as THREE from 'three';
+import { CFG, COLORS, TIERS, DROP_TIER } from './config.js';
+import { clamp, damp } from './utils.js';
+import { Gomie } from './gomie.js';
+
+const DROP_R = TIERS[DROP_TIER].r;
+
+export class FallDriver {
+  constructor(phys, scene, owner, deps) {
+    this.phys = phys;
+    this.scene = scene;
+    this.owner = owner;
+    // deps = { arena, sfx, fx, marker, bus:{onEvent} }
+    this.arena = deps.arena;
+    this.sfx = deps.sfx;
+    this.fx = deps.fx;
+    this.marker = deps.marker || null;
+    this.bus = deps.bus;
+
+    this.state = 'idle';     // idle | falling | cooldown | exhausted
+    this.timer = 0;
+    this.body = null;
+    this.view = null;
+    this.hp = CFG.fall.hp;
+    this.hits = 0;
+    this.shieldT = 0;
+    this.turboT = 0;
+    this.diveT = 0;
+    this.diveCd = 0;
+    this.iframesT = 0;
+    this.dropsLeft = CFG.match.fallsPerPlayer;
+    this.dropsMax = CFG.match.fallsPerPlayer;
+    this._landQueued = false;
+    this._critical = false;
+    this._trailT = 0;
+    this._lastCapAnn = 0;
+    this._spinT = 0;
+  }
+
+  get falling() { return this.state === 'falling'; }
+
+  // ---------- spawn ----------
+  trySpawn() {
+    if (this.state === 'falling' || this.state === 'cooldown') return;
+    if (this.dropsLeft <= 0) { this.state = 'exhausted'; return; }
+    const counts = this.arena.counts(this.owner);
+    if (counts.total >= CFG.arena.capPerPlayer) {
+      this.state = 'cooldown';
+      this.timer = 0.9;
+      const now = this.arena.time;
+      if (now - this._lastCapAnn > 4) {
+        this._lastCapAnn = now;
+        this.bus.onEvent('cap', { owner: this.owner });
+      }
+      return;
+    }
+    this.spawnDrop();
+  }
+
+  spawnDrop() {
+    const r = DROP_R;
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * 1.7;
+    // vitesse angulaire INITIALE aléatoire : le Gomie culbute dès le lâcher
+    const spin = CFG.fall.spinMin + Math.random() * (CFG.fall.spinMax - CFG.fall.spinMin);
+    const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1;
+    const al = Math.hypot(ax, ay, az) || 1;
+    const body = this.phys.gomieBody({
+      x: Math.cos(a) * d, y: CFG.tube.top + 2, z: Math.sin(a) * d,
+      r, mass: 4, damping: 0, angDamping: CFG.fall.angularDamping,
+      spin: { x: (ax / al) * spin, y: (ay / al) * spin * 0.8, z: (az / al) * spin },
+    });
+    body.setVel(0, -2.5, 0);
+    body.tag = { type: 'fall', owner: this.owner, driver: this };
+    body.onHit = (other, impact, normal) => this._onCollide(other, impact, normal);
+    this.body = body;
+
+    this.view = new Gomie(this.scene, this.owner, DROP_TIER);
+    this.view.stretch(0.5);
+    this.view.root.position.set(body.pos.x, body.pos.y, body.pos.z);
+
+    this.dropsLeft = Math.max(0, this.dropsLeft - 1);
+    this.state = 'falling';
+    this.hp = CFG.fall.hp;
+    this.hits = 0;
+    this.shieldT = 0;
+    this.turboT = 0;
+    this.diveT = 0;
+    this.diveCd = 0;
+    this.iframesT = 0.2;
+    this._landQueued = false;
+    this._critical = false;
+    this._stuckY0 = undefined;
+    this._stuckTime = 0;
+    this._stuckN = 0;
+    this.bus.onEvent('spawn', { owner: this.owner, dropsLeft: this.dropsLeft });
+  }
+
+  // couple de contact : le Gomie se retourne / culbute visiblement
+  _flip(normal, strength) {
+    if (!this.body) return;
+    const s = strength * CFG.fall.hitSpin;
+    // axe tangent au contact (perpendiculaire horizontal à la normale)
+    let ax = -normal.z, az = normal.x;
+    const l = Math.hypot(ax, az) || 1;
+    ax /= l; az /= l;
+    const sgn = Math.random() < 0.5 ? -1 : 1;
+    this.body.addAngvel(
+      ax * s * sgn * (0.6 + Math.random() * 0.8),
+      (Math.random() - 0.5) * s * 0.9,
+      az * s * sgn * (0.6 + Math.random() * 0.8)
+    );
+  }
+
+  // ---------- collisions (pendant le step : flags + vélocité) ----------
+  _onCollide(tag, impact, normal) {
+    if (this.state !== 'falling' || !this.body) return;
+    if (!tag) return;
+    const sq = clamp(impact * CFG.fall.impactSquash, 0.18, 1.7);
+    const f = clamp(impact / 14, 0.45, 1.5);
+
+    if (tag.type === 'floor') {
+      this._landQueued = true;
+      return;
+    }
+    if (tag.type === 'gomie') {
+      this.view && this.view.squashKick(sq * 0.6);
+      this._flip(normal, f * 0.5);
+      if (this.body.pos.y < DROP_R + 3.4) this._landQueued = true;
+      else this.sfx.boing(0.55);
+      return;
+    }
+    if (tag.type === 'fall') {
+      // les deux Gomies qui tombent se percutent : fun, zéro dégât
+      this.sfx.boing(0.9);
+      this.view && this.view.squashKick(0.45);
+      this._flip(normal, f * 0.6);
+      return;
+    }
+    if (tag.type === 'obstacle') {
+      // AU MOINDRE CHOC ça culbute
+      this._flip(normal, f);
+      this.view && this.view.squashKick(sq);
+      this.view && this.view.wobble(0.35 + f * 0.3);
+      if (tag.kind === 'bumper') {
+        this.sfx.boing(1.25);
+        return;
+      }
+      if (this.shieldT > 0) {
+        this.sfx.boing(0.8);
+        return;
+      }
+      if (this.iframesT > 0) return;
+
+      this.iframesT = CFG.fall.iframes;
+      this.hits++;
+      // RÈGLE : jamais d'élimination en chute — dégâts ∝ impact réel
+      this.hp = Math.max(0, this.hp - CFG.fall.obstacleDmg * f);
+
+      // knockback : normale de contact (repli radial si dégénérée)
+      const p = this.body.pos;
+      let nx = normal.x, nz = normal.z;
+      let l = Math.hypot(nx, nz);
+      if (l < 0.05) {
+        const q = tag.pos || { x: 0, z: 0 };
+        nx = p.x - q.x; nz = p.z - q.z;
+        l = Math.hypot(nx, nz);
+        if (l < 0.01) {
+          const rl = Math.hypot(p.x, p.z) || 1;
+          nx = p.x / rl; nz = p.z / rl; l = 1;
+        }
+      }
+      nx /= l; nz /= l;
+      const v = this.body.vel;
+      this.body.setVel(
+        v.x + nx * CFG.fall.knockOut * f,
+        CFG.fall.knockUp * (0.65 + f * 0.45),
+        v.z + nz * CFG.fall.knockOut * f
+      );
+
+      this.sfx.splat(0.5 + f * 0.4);
+      this.sfx.boing(0.35 + f * 0.3);
+      this.bus.onEvent('hit', { owner: this.owner, hp: this.hp });
+      if (this.hp <= 0 && !this._critical) {
+        this._critical = true;
+        this.bus.onEvent('critical', { owner: this.owner });
+      }
+    }
+  }
+
+  // ---------- commandes ----------
+  dive() {
+    if (this.state !== 'falling' || this.diveCd > 0) return;
+    this.diveT = CFG.fall.diveDuration;
+    this.diveCd = CFG.fall.diveCooldown;
+    if (this.body) {
+      const v = this.body.vel;
+      this.body.setVel(v.x, -CFG.fall.diveSpeed * 0.85, v.z);
+      // le plongeon accélère la vrille
+      this.body.addAngvel(
+        (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6
+      );
+    }
+    this.view && this.view.stretch(0.5);
+    this.sfx.boing(0.4);
+  }
+
+  castShield() {
+    if (this.state !== 'falling' || this.shieldT > 0) return false;
+    this.shieldT = CFG.spells.shieldDuration;
+    return true;
+  }
+
+  castTurbo() {
+    if (this.state !== 'falling' || this.turboT > 0) return false;
+    this.turboT = CFG.spells.turboDuration;
+    return true;
+  }
+
+  // ---------- update ----------
+  preStep(dt, input) {
+    this.iframesT = Math.max(0, this.iframesT - dt);
+    this.shieldT = Math.max(0, this.shieldT - dt);
+    this.turboT = Math.max(0, this.turboT - dt);
+    this.diveT = Math.max(0, this.diveT - dt);
+    this.diveCd = Math.max(0, this.diveCd - dt);
+
+    if (this.state !== 'falling' || !this.body) {
+      if (this.owner === 'you') this.sfx.setWind(0);
+      return;
+    }
+    const b = this.body;
+    const ix = clamp(input ? input.x : 0, -1, 1);
+    const iz = clamp(input ? input.z : 0, -1, 1);
+    const vx = damp(b.vel.x, ix * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
+    const vz = damp(b.vel.z, iz * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
+    b.setVel(vx, b.vel.y, vz);
+
+    // vent : gain ∝ vitesse (joueur seulement)
+    if (this.owner === 'you') {
+      this.sfx.setWind(clamp(Math.abs(b.vel.y) / CFG.fall.diveSpeed, 0, 1) * 0.95 + 0.05);
+    }
+
+    // trail turbo/plongeon
+    if (this.turboT > 0 || this.diveT > 0) {
+      this._trailT -= dt;
+      if (this._trailT <= 0) {
+        this._trailT = 0.05;
+        const col = this.view ? this.view.candy : COLORS.you;
+        this.fx.goo.burst(
+          { x: b.pos.x, y: b.pos.y + 0.5, z: b.pos.z },
+          this.turboT > 0 ? 0xFFC93C : col,
+          { n: 2, power: 1.2, up: 1, size: 0.09, life: 0.4, grav: 4 }
+        );
+      }
+    }
+  }
+
+  postStep(dt) {
+    if (this.state === 'falling' && this.body) {
+      const b = this.body;
+      const p = b.pos;
+      const v = b.vel;
+
+      // clamp vitesse verticale
+      const cap = this.diveT > 0 ? CFG.fall.diveSpeed
+        : this.turboT > 0 ? CFG.fall.turboSpeed : CFG.fall.maxSpeed;
+      if (v.y < -cap) v.y = -cap;
+
+      // clamp radial : tube au-dessus de la sortie, arène en dessous
+      // (mur mathématique avec rebond crédible)
+      const r = DROP_R;
+      const maxD = p.y > CFG.tube.exit
+        ? CFG.tube.radius - r - CFG.fall.minGapWall
+        : CFG.arena.radius - r - 0.15;
+      const d = Math.hypot(p.x, p.z);
+      if (d > maxD) {
+        const nx = p.x / d, nz = p.z / d;
+        p.x = nx * maxD;
+        p.z = nz * maxD;
+        const vr = v.x * nx + v.z * nz;
+        if (vr > 0) {
+          v.x -= vr * nx * 1.55;
+          v.z -= vr * nz * 1.55;
+          if (vr > 3.5) {
+            this.view.squashKick(Math.min(0.9, vr * 0.06));
+            this.view.wobble(0.35);
+            this.sfx.boing(Math.min(0.8, vr * 0.05));
+            this._flip({ x: -nx, y: 0, z: -nz }, Math.min(1.2, vr * 0.08));
+          }
+        }
+      }
+
+      // garde-fou altitude (jamais au-dessus du haut du tube)
+      if (p.y > CFG.tube.top + 6) {
+        p.y = CFG.tube.top + 6;
+        if (v.y > 0) v.y = 0;
+      }
+
+      // anti-coincement : stagnation d'ALTITUDE
+      if (this._stuckY0 === undefined || p.y < this._stuckY0 - 2.5) {
+        this._stuckY0 = p.y;
+        this._stuckTime = 0;
+        this._stuckN = 0;
+      } else {
+        this._stuckTime += dt;
+        if (this._stuckTime > 1.5) {
+          this._stuckTime = 0;
+          this._stuckN = (this._stuckN || 0) + 1;
+          if (this._stuckN >= 2) {
+            // éjection franche : 5 u sous le dernier point de progrès
+            this._stuckN = 0;
+            p.y = Math.max(CFG.tube.obstacleMinY - 2, this._stuckY0 - 5);
+            v.x = 0; v.z = 0;
+            v.y = -CFG.fall.maxSpeed;
+            this.bus.onEvent('hit', { owner: this.owner, hp: this.hp });
+          } else {
+            const rl = Math.hypot(p.x, p.z);
+            if (rl > 0.4) { v.x = (p.x / rl) * 8; v.z = (p.z / rl) * 8; }
+            else {
+              const aa = Math.random() * Math.PI * 2;
+              v.x = Math.cos(aa) * 8; v.z = Math.sin(aa) * 8;
+            }
+            if (v.y > -7) v.y = -7;
+          }
+        }
+      }
+
+      // applique les ajustements (une passe pour pos + vel)
+      b.setPos(p.x, p.y, p.z);
+      b.setVel(v.x, v.y, v.z);
+
+      // atterrissage
+      if (this._landQueued) { this._land(); return; }
+
+      // synchro visuelle (position + QUATERNION physique)
+      this.view.root.position.set(b.pos.x, b.pos.y, b.pos.z);
+      this.view.setShield(this.shieldT > 0);
+      this.view.tick(dt, {
+        mode: 'fall',
+        vx: v.x, vz: v.z, vy: v.y,
+        speed01: clamp(Math.abs(v.y) / CFG.fall.diveSpeed, 0, 1),
+        quat: b.quat,
+      });
+
+      // marqueur d'atterrissage (joueur)
+      if (this.marker && this.owner === 'you') {
+        const vy = v.y, y = b.pos.y, rT = r;
+        const disc = vy * vy + 2 * 30 * Math.max(0, y - rT);
+        const t = disc > 0 ? (vy + Math.sqrt(disc)) / 30 : 0;
+        let mx = b.pos.x + v.x * t;
+        let mz = b.pos.z + v.z * t;
+        const md = Math.hypot(mx, mz), lim = CFG.arena.radius - rT;
+        if (md > lim) { mx = mx / md * lim; mz = mz / md * lim; }
+        this.marker.set(mx, mz, rT * 2.6, COLORS.you);
+      }
+      return;
+    }
+
+    // cooldown : respawn (jamais d'état "dead")
+    if (this.state === 'cooldown') {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        this.state = 'idle';
+        this.trySpawn();
+      }
+    }
+  }
+
+  _land() {
+    const b = this.body;
+    const perfect = this.hits === 0;
+    b.onHit = null;
+    b.tag = null;
+
+    const pos = { x: b.pos.x, y: b.pos.y, z: b.pos.z };
+    const landVy = Math.abs(b.vel.y);
+
+    // juice d'atterrissage : GROS squash ∝ vitesse, poussière, puis
+    // il se relève (redressement géré par arenaSim)
+    this.view.squashKick(Math.min(2.2, 0.9 + landVy * CFG.fall.landSquash * 6));
+    this.view.wobble(0.8);
+    this.body.setAngvel(
+      (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 5
+    );
+    this.fx.goo.burst(pos, 0xFFF0DC, { n: 10, power: 4.2, up: 2.2, size: 0.12, life: 0.55 });
+    this.fx.goo.burst(pos, this.view.candy, { n: 6, power: 3.4, up: 2.6, size: 0.1, life: 0.5 });
+    if (perfect) {
+      this.sfx.ding();
+      this.fx.rings.pulse(pos, COLORS.gold, 3.2, 0.7);
+      this.fx.goo.burst(pos, COLORS.gold, { n: 12, power: 5, up: 5, size: 0.11 });
+    } else {
+      this.sfx.boing(0.8);
+    }
+    this.fx.shake.add(perfect ? 0.3 : 0.16);
+
+    this.view.setShield(false);
+    this.view.setHp(1);
+    const g = this.arena.register(b, this.view, this.owner, DROP_TIER);
+    g.wasAir = true;
+    g.candy = this.view.candy;
+
+    if (perfect) this.arena.spawnTwin(this.owner, pos);
+
+    this.bus.onEvent('landed', {
+      owner: this.owner, perfect, pos, dropsLeft: this.dropsLeft,
+    });
+    this.body = null;
+    this.view = null;
+    this.state = 'cooldown';
+    // pénalité de récupération si l'intégrité a atteint zéro
+    this.timer = this.hp <= 0 ? CFG.fall.deadDelay : CFG.fall.startDelay;
+    if (this.owner === 'you') {
+      this.sfx.setWind(0);
+      if (this.marker) this.marker.hide();
+    }
+  }
+
+  reset() {
+    if (this.body) {
+      this.body.remove();
+      this.body = null;
+    }
+    if (this.view) { this.view.dispose(); this.view = null; }
+    this.state = 'idle';
+    this.timer = 0;
+    this.dropsLeft = CFG.match.fallsPerPlayer;
+    this.dropsMax = CFG.match.fallsPerPlayer;
+    if (this.owner === 'you') this.sfx.setWind(0);
+  }
+}

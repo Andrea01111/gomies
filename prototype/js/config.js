@@ -1,0 +1,188 @@
+// ============================================================
+// GOMIES — Prototype v0.2 · Configuration & équilibrage
+// Tous les chiffres du jeu sont ici : facile à tuner.
+// ============================================================
+
+export const COLORS = {
+  you:      0x35E0FF, // cyan (anneau + outline owner)
+  youDeep:  0x0FA6D6,
+  ai:       0xFF6FB5, // rose/corail (anneau + outline owner)
+  aiDeep:   0xD2418B,
+  gold:     0xFFC93C,
+  ink:      0x2B2140,
+  cream:    0xFFF6E9,
+  mint:     0x4FE08A,
+  lemon:    0xFFD400,
+  orange:   0xFF8A1F,
+  grape:    0x9B5BFF,
+  sky:      0x9ED8FF,
+};
+
+// Palette BONBON saturée : chaque Gomie reçoit une couleur ALÉATOIRE
+// (comme l'arène de référence), l'appartenance se lit à l'anneau.
+export const CANDY = [
+  { name: 'bleu',      hex: 0x2FA8FF },
+  { name: 'jaune',     hex: 0xFFD400 },
+  { name: 'rose',      hex: 0xFF5FA8 },
+  { name: 'violet',    hex: 0x9B5BFF },
+  { name: 'orange',    hex: 0xFF8A1F },
+  { name: 'turquoise', hex: 0x21E0CE },
+];
+
+// Chaine d'évolution — 7 paliers (v0.2 : +2 intermédiaires).
+// points gagnés quand on CRÉE ce palier.
+// Palier 0 = le Gomie lâché dans le tube (immunisé aux tours).
+export const TIERS = [
+  { name: "P'tit Gom", r: 0.90, hp: 9999, atk: null,                          pts: 0  },
+  { name: "Gomit",     r: 1.02, hp: 70,   atk: null,                          pts: 2  },
+  { name: "Gomie",     r: 1.18, hp: 110,  atk: { dmg: 9,  cd: 4.2, range: 10.5 }, pts: 4  },
+  { name: "Gomax",     r: 1.38, hp: 160,  atk: { dmg: 12, cd: 3.9, range: 12.0 }, pts: 7  },
+  { name: "Goméga",    r: 1.62, hp: 220,  atk: { dmg: 16, cd: 3.6, range: 13.5 }, pts: 11 },
+  { name: "Gomzilla",  r: 1.90, hp: 300,  atk: { dmg: 21, cd: 3.2, range: 15.0 }, pts: 16 },
+  { name: "GOMYSSAH",  r: 2.25, hp: 400,  atk: { dmg: 27, cd: 2.8, range: 16.5 }, pts: 22 },
+];
+export const FINAL_TIER = TIERS.length - 1; // index du GOMYSSAH
+export const DROP_TIER = 0;                 // palier lâché dans le tube
+
+export const CFG = {
+  match: {
+    duration: 180,          // secondes
+    respawnAtSameTime: true,// les deux joueurs lâchent ensemble au GO
+    fallsPerPlayer: 8,      // lâchers MÁX par joueur, ensuite 100 % arène
+  },
+  tube: {
+    radius: 5.7,
+    top: 300,               // y du haut du tube
+    exit: 70,               // y de la sortie du tube (le reste = air libre pour viser)
+    obstacleMinY: 88,       // plus bas obstacle
+    obstacleStep: [11, 15]  // espacement min/max entre obstacles
+  },
+  arena: {
+    radius: 20,
+    capPerPlayer: 18,       // max Gomies par joueur dans l'arène
+  },
+  fall: {
+    maxSpeed: 27,           // vitesse de chute de croisière
+    turboSpeed: 42,
+    diveSpeed: 58,
+    diveDuration: 0.38,
+    diveCooldown: 3.0,
+    steerSpeed: 15,         // vitesse horizontale
+    steerLerp: 11,
+    hp: 100,
+    obstacleDmg: 35,
+    iframes: 0.65,
+    knockUp: 7.5,
+    knockOut: 8,
+    startDelay: 1.7,        // délai après atterrissage avant nouvelle chute
+    deadDelay: 2.6,         // délai après Gomie écrasé
+    minGapWall: 0.15,
+    // ---- culbutes (orientation 100 % PHYSIQUE) ----
+    spinMin: 2.2,           // rad/s — vitesse angulaire aléatoire au spawn
+    spinMax: 6.5,
+    angularDamping: 0.06,   // presque libre : il tourne pendant toute la chute
+    hitSpin: 9.0,           // couple de rotation ajouté à chaque choc
+    impactSquash: 0.075,    // squash ∝ vitesse d'impact
+    landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
+  },
+  merge: {
+    contactFactor: 0.92,   // fusion si dist < (r1+r2)*factor
+    immunity: 0.55,         // seconde d'immunité après naissance
+    popVy: 7,
+    points: null,          // dans TIERS[*].pts
+    // ---- fusions bonus (doc : "fusions bonus") ----
+    bonusMinTier: 2,        // à partir de ce palier créé…
+    bonusChance: 0.55,      // …une fusion sur deux environ donne un bonus
+    shieldDuration: 7,
+    dmgDuration: 10,
+    dmgFactor: 1.6,
+    energyGain: 18,
+  },
+  wander: {
+    speed: 1.1,             // vitesse d'errance de base
+    groupPull: 1.9,         // attraction entre même palier même propriétaire
+    magnetPull: 12,         // attraction pendant le sort Aimant
+    jitter: 0.9,
+    upright: 5.5,           // rappel de redressement au sol (arène)
+    rollDamping: 2.6,       // angularDamping en arène (roule un peu)
+  },
+  energy: {
+    max: 100,
+    start: 50,
+    regen: 3.6,
+    regenCatchup: 6.0,      // si l'IA a une meilleure évolution que toi
+    fromMerge: 12,
+    fromPerfect: 10,
+    fromPad: 7,
+    spellCost: 35,
+  },
+  spells: {
+    shieldDuration: 3.5,
+    turboDuration: 3.0,
+    magnetDuration: 3.0,
+    ondeRadius: 8.5,
+    ondeDmg: 12,
+    ondePush: 22,
+  },
+  score: {
+    perfectFall: 3,
+    twinBonus: 0,           // les jumeaux sont déjà un bonus de tempo
+    destroyEnemy: 3,
+    pad: 2,                 // points par tick de pad bonus
+    padTick: 1.1,           // s entre deux ticks de pad
+  },
+  // ---- pads lumineux des plateformes latérales (arène) ----
+  pads: {
+    radius: 1.9,
+    energy: 7,
+    towerBuff: 7,           // s de boost des tours de l'owner à proximité
+    towerRange: 13,
+    cooldown: 1.1,
+  },
+  // ---- barrières rayées (obstacles rebondissants de l'arène) ----
+  barriers: {
+    restitution: 1.35,
+    radius: 1.35,
+    count: 4,
+  },
+  ai: {
+    reaction: 0.22,        // délai de recalcul de cible
+    mistake: 0.14,         // proba d'erreur de trajectoire par obstacle
+    drift: 0.55,
+    dragEvery: 4.5,        // s entre deux manipulations d'arène
+    skill: 0.85,           // 0..1 précision du pilotage
+  },
+  cam: {
+    fallOff: { y: 5.6, z: 7.6 },
+    fallLook: { y: -2.2, z: 0 },
+    aimOff: { y: 10, z: 15.5 },
+    aimLook: { y: -13, z: 0 },
+    arenaPos: { y: 26, z: 32 },
+    arenaLook: { y: 1.5, z: 0 },
+    fov: 62,
+    followLerp: 6.5,
+    posLerp: 3.2,
+  },
+  pip: { sizeFrac: 0.31, maxPx: 180 },
+  physics: {
+    gravity: -30,
+    fixedStep: 1/120,
+    maxSub: 8,
+    gomieRestitution: 0.52,
+    gomieFriction: 0.08,
+    bumperRestitution: 1.25,
+    floorFriction: 0.6,
+    platformFriction: 0.02,
+    fallAngularDamping: 0.06,
+    arenaAngularDamping: 2.6,
+  },
+  render: {
+    exposure: 1.22,         // vif, candy (références saturées)
+    skyTop: 0x2F8FDD,
+    skyMid: 0x8FD0F5,
+    skyBot: 0xC9E8FA,
+    fog: 0xA9D5F2,
+    fogNear: 90,
+    fogFar: 620,
+  },
+};
