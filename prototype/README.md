@@ -1,0 +1,235 @@
+# GOMIES — Prototype v0.2
+
+Prototype jouable 3D web du concept **GOMIES** : des créatures gummy tombent en chute
+libre dans un grand tube de verre que le joueur dirige, puis atterrissent dans une arène où
+deux Gomies identiques fusionnent et évoluent (principe Suika Game), en duel synchrone ~3 minutes
+contre une IA. Le "juice" (squash & stretch, wobble de gelée, culbutes, fusions satisfaisantes,
+sons agréables) est au cœur du jeu. Style Fall Guys : toon shading, couleurs **bonbon saturées**,
+ciel bleu vif, nuages, île flottante avec château autour de l'arène.
+
+**Nouveautés v0.2** (demande du game owner) : personnage plus grand et plus fidèle à
+`Images/Personnage/image.jpeg`, **couleur bonbon aléatoire + anneau owner**, **culbutes
+100 % physiques**, obstacles **corail ramifiés** fidèles à `tube2.jpeg`, **8 lâchers par
+joueur** puis duel 100 % arène, **7 paliers d'évolution**, **pads lumineux**, **barrières
+rayées**, **fusions bonus**, décor vivant (cascades, montgolfières, îles, drapeaux).
+
+## Lancer le prototype
+
+```bash
+cd prototype
+python3 -m http.server 8123
+```
+
+Puis ouvrir **http://localhost:8123** dans un navigateur (Chrome/Edge/Safari récents).
+Aucun build, aucun npm, **zéro CDN** (obligatoire pour le mobile) : Three.js r160,
+**Rapier 0.14 (WASM inliné)** et GLTFLoader sont vendorisés dans `vendor/`, les assets 3D
+sont de **vrais .glb générés par Blender en headless** (`assets/`, pipeline `tools/blender/`),
+toutes les textures sont générées en canvas, tous les sons en WebAudio.
+Captures : `screenshots/` (menu, chute libre avec culbutes, obstacles corail, arène château
+multicolore avec pads, GOMYSSAH, fin).
+
+## Règles de match (v0.2)
+
+| Règle | Valeur |
+|---|---|
+| Durée | 3:00 (`CFG.match.duration`) |
+| Lâchers par joueur | **8** (`CFG.match.fallsPerPlayer`) — pips à côté du score |
+| Quand un joueur a tout lâché | sa caméra reste sur l'arène, le duel continue (fusions, tours, drags, sorts, pads) |
+| Chaîne d'évolution | **7 paliers** — P'tit Gom → Gomit → Gomie → Gomax → Goméga → Gomzilla → **GOMYSSAH** |
+| Fin | premier GOMYSSAH = victoire instantanée ; à 3:00 **score cumulé** (fusions + chutes parfaites + éliminations + pads) ; égalité → **prolongation** (la prochaine action qui marque gagne) |
+
+## Pipeline assets 3D (Blender headless, régénéré en v0.2)
+
+Les **26 GLB** de `assets/` sont générés par scripts bpy depuis Blender LTS 4.5 **portable**
+(rien n'est installé sur la machine). Commandes exactes et conventions (export verbatim Y-up,
+noms d'objets = contrat runtime) : voir **`tools/blender/README.md`**.
+
+Fichiers régénérés en v0.2 : `gomie.glb` (capsule plus grande, **bras boudinés sortis**,
+2 pieds, gros yeux bombés, grande bouche ouverte, sans joues ni lèvre — fidèle à
+`image.jpeg`), `coral1..4.glb` (branches **ramifiées** à bouts bulbeux, rose/jaune/violet/
+orange), `rock.glb`, `crystal.glb` (gemme polyédrale), `cone.glb` (nouveau), `launchpad.glb`
+(disque + 4 câbles de suspension 26 u + lumières), `tower.glb` (toit conique **rouge à
+écailles**, drapeau jaune, cristal), `wall_segment.glb`, `podium.glb` (**médaillon plat**),
+`stairs.glb` (nouveau), `side_platform.glb`, `pad.glb` (nouveau), `barrier.glb` (nouveau),
+`banner.glb`, `bush.glb`, `crystal_deco.glb`, `balloon.glb` (nouveau), `island.glb` (nouveau),
+`tree.glb` (nouveau), `halo.glb` (nouveau, palier GOMYSSAH), accessoires.
+
+Les matériaux Blender sont convertis en toon three.js au chargement (`js/assets.js`, **cache
+par couleur** : beaucoup de meshes partagent un matériau → une seule draw après fusion) ; le
+corps du gomie garde son rendu gummy (fresnel + paillettes).
+
+## Personnage : gummy saturé, couleur aléatoire, anneau owner
+
+- **Taille** : `TIERS[0].r = 0.90` dans un tube de rayon 5.7 → le Gomie fait **~1/6 du
+  diamètre du tube** comme sur la référence (avant : 0.5 dans 5.5).
+- **Couleur bonbon ALÉATOIRE** par Gomie (`CANDY` dans `js/config.js` : bleu, jaune, rose,
+  violet, orange, turquoise) : corps, bras et pieds teintés ; la fusion garde la couleur du
+  parent.
+- **Appartenance lisible** : **anneau coloré sous le Gomie** (cyan = toi, rose = IA) + **outline
+  de la couleur owner** (coquille `BackSide` teintée, qui wobble avec le corps). L'anneau reste
+  horizontal (il ne tourne pas avec le Gomie) ; l'anneau HP apparaît à l'extérieur quand le
+  Gomie est blessé.
+- **Rendu candy** : `ACESFilmicToneMapping` exposure **1.22** (le headless paraît plus pâle que
+  le GPU réel), lumière neutre-chaude (une hémisphère bleue délavait les jaunes), palette
+  saturée.
+
+## Physique — chute libre RÉELLE avec culbutes
+
+- **Rotation libre** : plus de `lockRotations` — le corps Rapier du Gomie tourne librement.
+  Au spawn il reçoit une **vitesse angulaire aléatoire** (2.2–6.5 rad/s) : il culbute, peut
+  tomber **tête la première**, et **au moindre choc** le couple des contacts le retourne
+  (restitution + `angularDamping` 0.06 en chute). Chaque impact ajoute en plus un **flip**
+  explicite (`CFG.fall.hitSpin`) pour que ce soit lisible.
+- **Le pilotage reste** : on applique une vélocité **horizontale** (lerp vers la direction du
+  joystick/souris) ; l'orientation est 100 % physique. Le mesh suit le **quaternion du body**
+  (`root` → `spin` → `squash` → modèle) et le squash/wobble s'applique **par-dessus**, dans le
+  repère du corps.
+- **Impacts** : squash fort ∝ vitesse d'impact, flip, `boing` ; à l'atterrissage **gros squash
+  + poussière** puis le Gomie se relève (redressement doux côté arène, `CFG.wander.upright`).
+- **Arène** : `angularDamping` modéré (2.6) → il **roule un peu** mais reste lisible.
+- **Règles conservées** : dégâts/knockback ∝ impact réel, **jamais d'élimination en chute**,
+  palier 0/1 immunisé, murs = clamp mathématique + rebond, anti-coincement par stagnation
+  d'altitude.
+
+## Correspondance concept → implémentation
+
+| Concept | Implémentation |
+|---|---|
+| Gomie gummy (image.jpeg) | `js/gomie.js` habille **gomie.glb** : capsule gummy toon + fresnel + paillettes internes scintillantes (`onBeforeCompile`, un seul programme GPU), gros yeux (**yeux + reflets fusionnés en 1 draw** : clignement = `scale.y` du mesh Eyes, regard = position de Pupils), grande bouche qui crie en chute, **bras boudinés** (pivots animés) et **2 pieds**, accessoires par palier en GLB (antenne, chapeau, lunettes, couronne, **halo** pour GOMYSSAH). Squash & stretch + wobble des sommets, excités à chaque impact/fusion/attraper/lancer. |
+| Tube (tube2/3/5.jpeg) | `js/tube.js` : verre **fresnel** avec liserés, anneaux de profondeur, **disque de lancement (launchpad.glb) suspendu par 4 câbles** + halo doré ; obstacles **organiques** : corail ramifié (coral1-4.glb, 4-5 clusters de 60° laissant 1 gap, colliders = sphères le long des branches), bras rotatifs en corail, **plateformes rocheuses** irrégulières, **cristaux gemmes** rebondissants (restitution 1.25), **cônes suspendus**, gems murales. **Îles flottantes avec arbres** + nuages autour du tube, ciel bleu vif. Seed par match. |
+| Arène château (Arène.jpeg) | `js/arena.js` avec le **kit GLB** : 18 segments de rempart pêche + créneaux + herbe, 6 tours à **toits coniques rouges à écailles** + drapeaux jaunes + cristaux, **escalier** du château, **médaillon central** doré, 3 plateformes à pads colorés, bannières qui **flottent** (shader de vague), cristaux, buissons, **cascades animées** sur les bords, **montgolfières**, **îles flottantes avec arbres**, **île flottante** (falaise rocheuse sous le plateau). |
+| **Pads lumineux** | 4 pads dans l'arène (`js/arena.js` → `this.pads`) : un Gomie posé dessus rapporte **énergie + points à son owner** (`CFG.pads`, `CFG.score.pad`) toutes les ~1.1 s et **booste les tours de l'owner à proximité** (`padBuffT`, cooldown ×0.55 pendant 7 s). Halo + anneaux pulsés. |
+| **Barrières rayées** | 4 barrières « sucre d'orge » (`barrier.glb` → `this.barriers`) : collision circulaire, **rebond** (`CFG.barriers.restitution = 1.35`) + flip + `boing` + anneau. |
+| **Fusions bonus** | `js/arenaSim.js` `_merge` : à partir du palier 2, une fusion a `CFG.merge.bonusChance` (55 %) de donner un **bonus aléatoire** — **bouclier temporaire** (7 s, absorbe les tirs), **+dégâts** (×1.6, 10 s) ou **+énergie** (+18) — annoncé dans le HUD (`BOUCLIER !`, `DÉGÂTS +`, `ÉNERGIE +`). |
+| Même tube pour les 2 joueurs | Les deux Gomies qui tombent partagent le monde/obstacles : collisions mutuelles = rebond + "boing", zéro dégât. |
+| Fusion Suika | `js/arenaSim.js` : même propriétaire + même palier au contact (chevauchement `contactFactor` avec verticale atténuée, **ou contact physique réel**), immunité 0.55 s, chaînes, pop vertical + FX + plip grave pour gros palier. |
+| Comportement de groupe | Errance + attraction même palier/propriétaire (1.9), violente pendant l'Aimant (12). |
+| Tours | Palier ≥ 2 : tirs balistiques automatiques sur les ennemis évolués à portée. **Les paliers 0/1 sont immunisés** (jamais ciblés, jamais blessés, même par l'Onde). |
+| Chute parfaite | 0 touche → +3 points, +10 énergie, jingle, anneau doré et **jumeau palier 0** à côté. |
+| Sorts | 4 sorts à 35 énergie (Bouclier, Turbo, Aimant, Onde), IA symétrique. |
+| Mini-arène PiP | 2ᵉ passe `setScissor/setViewport` (caméra top-down), `clear()` explicite + fond pastel, fond DOM transparent. Drag des Gomies possible pendant la chute (coords client → NDC PiP). |
+| Score | Fusion vers palier n : +2/+4/+7/+11/+16/+22 · chute parfaite +3 · élimination +3 · tick de pad +2. |
+| IA | `js/ai.js` : vise les gaps du corail, l'écart des bras rotatifs, fuit cristaux/rochers (erreur 14 %), atterrit près de ses fusionnables, rapproche ses paires, sorts contextuels. |
+| Rendu candy | `ACESFilmicToneMapping` + ciel bleu vif shader (`colorspace_fragment` obligatoire) + nuages **billboards instanciés** + îles flottantes. |
+
+## Performance (draw calls)
+
+Objectif mobile < 150, plafond dur < 200. Mesuré en auto-test (`perf — N draw calls` logué
+dans `#diag` — F3, une ligne `[perf] N draw calls · Nk tris · N gomies` toutes les 5 s — et
+assertion `draw calls < 200` en fin d'auto-test) : **~120 max** en partie normale, **~190**
+dans le cas stress à 13 Gomies simultanés (chaque Gomie ≈ 11 draws + 1 ombre, l'arène ≈ 35).
+Le budget < 200 est tenu ; l'idéal < 150 est atteint tant que l'arène reste sous ~9 Gomies. Optimisations : géométries statiques
+**fusionnées par matériau et par bande verticale de 100 u** (le culling frustum exclut les
+bandes hors champ), **palette de matériaux limitée** (le cache `toonMat(hex)` fait fusionner
+des dizaines de meshes en une draw), paires du gomie fusionnées (yeux + reflets = 1 draw,
+pupilles = 1), accessoires/bras rotatifs fusionnés, **InstancedMesh** pour gelée/confettis/
+anneaux/nuages, ombre 1024² (4× moins de fill que 2048²), budget `pixelRatio ≤ 2`.
+
+## Contrôles (clavier AZERTY/QWERTY + souris + tactile)
+
+| Action | Clavier | Souris | Tactile |
+|---|---|---|---|
+| Diriger la chute | <kbd>ZQSD</kbd> / <kbd>WASD</kbd> / flèches | vecteur depuis le centre de l'écran | joystick flottant (moitié gauche) |
+| Plongeon (Cooldown 3 s) | <kbd>Espace</kbd> | — | tap moitié droite |
+| Bouclier (chute : invincible 3,5 s) | <kbd>1</kbd> | bouton 🛡️ | bouton 🛡️ |
+| Turbo (chute : ×2 vitesse, 3 s) | <kbd>2</kbd> | bouton ⚡ | bouton ⚡ |
+| Aimant (arène : attire tes Gomies de même palier, 3 s) | <kbd>3</kbd> | bouton 🧲 | bouton 🧲 |
+| Onde (arène : repousse + dégâts aux ennemis évolués) | <kbd>4</kbd> | bouton 💥 | bouton 💥 |
+| Déplacer ses Gomies dans l'arène | — | cliquer-glisser (vue principale **ou** mini-arène) | glisser dans la vue ou la mini-arène |
+| Pause / Son / Plein écran / Diag | <kbd>P</kbd>/<kbd>Échap</kbd>, <kbd>M</kbd>, ⛶, <kbd>F3</kbd> | ⏸ / 🔊 / ⛶ | idem |
+
+Les sorts coûtent 35 énergie (barre de 100, régénère ; rattrapage si l'IA a une meilleure
+évolution). Les touches utilisent `e.code` : ZQSD sur AZERTY fonctionne nativement.
+
+## PWA — mobile d'abord
+
+- **`manifest.webmanifest`** + icônes générées (`tools/make_icon.py`, PNG pur Python zéro
+  dépendance) + meta `apple-mobile-web-app-capable`/`theme-color` : **installable en app**
+  depuis Chrome/Safari (Fichier → Installer).
+- **`sw.js`** : service worker minimal network-first (cache de secours hors-ligne).
+  Volontairement **sans `skipWaiting`/`clients.claim()`** : le SW ne contrôle la page qu'à la
+  navigation suivante (comportement PWA standard) — contrôler la page en cours casse la
+  compositing du canvas WebGL dans Chrome headless (captures noires). `?nosw=1` désactive
+  l'enregistrement pour déboguer.
+- Portrait 9:16 déjà letterboxé, contrôles tactiles déjà complets, **bouton plein écran** ⛶,
+  100 % local au runtime (aucun CDN), budgets perf ci-dessus.
+
+### Roadmap mobile (Capacitor)
+
+`prototype/` est déjà une web dir Capacitor prête : zéro dépendance Node côté jeu, importmap
+et assets relatifs, SW désactivable. Pour un wrap iOS/Android :
+
+```bash
+npm init @capacitor/app gomies-app   # une seule fois, hors du prototype
+# copier/servir le contenu de prototype/ comme web dir (capacitor.config: webDir: "www")
+#   → y mettre index.html, js/, vendor/, assets/, manifest.webmanifest, sw.js
+npx cap add ios && npx cap add android
+npx cap sync && npx cap open ios    # Xcode / Android Studio
+```
+
+Points d'attention : le plein écran et l'orientation portrait se verrouillent côté natif
+(`capacitor.config.json` : `orientation: "portrait"`) ; budgets perf : < 200 draw calls (ok),
+pixelRatio ≤ 2 (ok), assets low-poly (26 GLB ≈ 950 Ko au total, gomie 6.3 k tris).
+
+## Où tuner
+
+Tout l'équilibrage est dans **`js/config.js`** : paliers (`TIERS`, 7), palette bonbon
+(`CANDY`), chutes et **culbutes** (`CFG.fall`), fusions et **bonus** (`CFG.merge`),
+**pads** (`CFG.pads`), **barrières** (`CFG.barriers`), énergie/sorts (`CFG.energy`,
+`CFG.spells`), IA (`CFG.ai`), caméras (`CFG.cam`), physique (`CFG.physics` : gravité, pas
+fixe 1/120, restitutions/frictions, `angularDamping` chute/arène), rendu (`CFG.render` :
+exposition, couleurs de ciel, brouillard).
+Les couleurs/vitesses FX sont dans `js/visuals.js`, l'éclairage dans `js/main.js`, les valeurs
+par collider Rapier dans `js/phys.js` (`MAT`).
+
+Notes d'implémentation :
+- Le shader du ciel est un `ShaderMaterial` : il doit inclure `#include <colorspace_fragment>`
+  (sinon les couleurs linéaires s'affichent trop sombres).
+- Wobble/paillettes : patchs `onBeforeCompile` (un seul programme GPU), uniforms
+  `uTime`/`uWobble`/`uSeed` partagés entre corps et coquille d'outline, **matériau gummy par
+  instance** (les wobbles sont individuels).
+- Les GLB sont exportés **verbatim** (`export_yup=False`) : les scripts bpy écrivent
+  directement les coordonnées three.js (contrat de noms, voir `tools/blender/README.md`).
+- Les cascades utilisent une texture animée : **ne pas fusionner** ces meshes (la fusion jette
+  les UV).
+- L'ancien `vendor/cannon-es.js` a été retiré (migration Rapier complète).
+
+## Mode auto-test (développement)
+
+`http://localhost:8123/?auto=1` scripte une partie complète et affiche le verdict dans `#diag`
+(F3) et le titre de la page, **avec les draw calls logés** (`perf — N draw calls, max M`).
+
+Assertions v0.2 (23) : décompte → PLAYING · sorts 1-2 · **8 lâchers max** · **7 paliers
+(dernier GOMYSSAH)** · **culbute en chute libre** (rotation physique : Δquaternion et/ou
+|ω| > 1.2 rad/s) · atterrissage sans élimination · **compteur de chutes décrémenté** · arène
+peuplée · fusion · sorts 3-4 · dégâts onde/tours · tours qui tirent · élimination · **pad
+lumineux** (points + énergie) · **barrière rayée** (repoussée hors du rayon) · drag arène ·
+**fusion bonus** (hasard forcé sous `bonusChance` le temps du tick de fusion) · **victoire
+GOMYSSAH** · REJOUER (reset propre, 8 chutes) · **draw calls < 200**.
+
+Le test se cale sur le **temps de jeu** (`sim.time`) pour la phase arène : en headless
+(SwiftShader) le rendu tourne à ~5 fps, le temps réel et le temps de jeu divergent — les
+seuils temporels en temps réel donnaient des assertions instables.
+
+Le test force des spawns directs (2 Gomzilla → GOMYSSAH) : c'est voulu, il ne dépend pas du
+hasard d'une partie réelle. À lancer **en temps réel** (jamais `--virtual-time-budget`, ses
+échecs sont des artefacts).
+
+## Limites connues du prototype
+
+- En Chrome headless + SwiftShader, le jeu tourne à ~4-8 fps : le chrono du match avance donc
+  au ralenti pendant l'auto-test (les assertions sont événementielles, pas temporelles). Sur
+  GPU réel c'est fluide ; les captures de `screenshots/` ont été prises dans ce contexte.
+- Le **nombre de Gomies simultanés** est plafonné par les 8 lâchers (18 max dans l'arène) : plus
+  sparse que les références (qui montrent une arène pleine) — les pads, barrières, fusions bonus
+  et le décor vivant compensent.
+- La translucidité « transmission » du GLB est approximée par fresnel + paillettes (la vraie
+  transmission WebGL serait trop coûteuse pour 2 passes × N Gomies).
+- Les barrières rayées sont des cylindres rayés (pas des barrières à barre horizontale comme
+  sur la référence) : le collider de jeu est un disque rebondissant.
+- Le pilotage souris se base sur la position du curseur relative au centre ; sur écran tactile
+  très petit, la mini-arène peut chevaucher la zone joystick (le drag PiP est prioritaire).
+- L'IA « triche » légèrement pour l'attraction de ses paires en arène (pull virtuel demandé par
+  le game design, cf. `ai.js`).
+- Pas de réseau, pas de sauvegarde : REJOUER régénère un tube avec un nouveau seed.
+- Le SW ne prend effet qu'à la 2ᵉ visite (pas de `claim`, cf. PWA) : comportement standard.
