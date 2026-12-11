@@ -24,17 +24,24 @@ export class LocalAdapter {
   }
 
   async load() {
-    let p = null;
-    try { p = R.migrate(JSON.parse(this.storage?.getItem(KEY) || 'null')); } catch { p = null; }
+    let p = null, raw = null;
+    try { raw = this.storage?.getItem(KEY) ?? null; p = R.migrate(JSON.parse(raw || 'null')); } catch { p = null; }
+    if (!p && raw) {
+      // profil illisible : on le garde de côté au lieu de l'écraser sans trace
+      try { this.storage.setItem(KEY + '.corrupt-' + this.now(), raw); } catch { /* ignore */ }
+      console.warn('[meta] profil illisible, sauvegardé à part et remplacé par un neuf');
+    }
     if (!p) p = R.newProfile(this.now(), this.rng);
     p = R.refreshShop(p, this.now(), this.rng);
     this._save(p);
     return p;
   }
 
+  // Retourne false si la persistance a échoué (quota, mode privé) :
+  // la partie continue en mémoire, l'UI prévient le joueur.
   _save(p) {
     this.profile = p;
-    try { this.storage?.setItem(KEY, JSON.stringify(p)); } catch { /* quota / mode privé */ }
+    try { this.storage?.setItem(KEY, JSON.stringify(p)); return true; } catch { return false; }
   }
 
   // Exécute une règle pure et persiste le résultat si elle réussit.
@@ -42,8 +49,8 @@ export class LocalAdapter {
     const fn = ACTIONS[action];
     if (!fn) throw new Error('Action inconnue : ' + action);
     const res = fn(this.profile, args, this.now(), this.rng);
-    if (!res.error) this._save(R.grantLeagueUnlocks(res.profile));
-    return { ...res, profile: this.profile };
+    const saved = res.error ? true : this._save(R.grantLeagueUnlocks(res.profile));
+    return { ...res, profile: this.profile, ...(saved ? {} : { warning: 'Sauvegarde impossible sur cet appareil' }) };
   }
 
   async reset() {
@@ -87,9 +94,13 @@ export class RemoteAdapter {
   }
   async load() { this.profile = await this._call('GET', '/me'); return this.profile; }
   async run(action, args) {
-    const res = await this._call('POST', '/me/actions/' + action, args);
-    if (res.profile) this.profile = res.profile;
-    return res;
+    try {
+      const res = await this._call('POST', '/me/actions/' + action, args);
+      if (res.profile) this.profile = res.profile;
+      return res;
+    } catch (err) {
+      return { profile: this.profile, error: 'Serveur injoignable (' + (err?.message || err) + ')' };
+    }
   }
   async reset() { throw new Error('Non disponible en ligne'); }
 }

@@ -78,7 +78,8 @@ export class MetaUI {
   async act(action, args, okMsg) {
     const res = await this.store.act(action, args);
     if (res.error) { this.toast(res.error, true); return null; }
-    if (okMsg) this.toast(okMsg);
+    if (res.warning) this.toast(res.warning, true);
+    else if (okMsg) this.toast(okMsg);
     for (const e of res.events || []) this._event(e);
     return res;
   }

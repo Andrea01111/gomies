@@ -84,6 +84,7 @@ export class GomiePreview {
     const c = this.canvas;
     c.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, s: this.spinY }; c.setPointerCapture(e.pointerId); });
     c.addEventListener('pointermove', (e) => { if (this.drag) this.spinY = this.drag.s + (e.clientX - this.drag.x) * 0.012; });
+    c.addEventListener('pointercancel', () => { this.drag = null; });
     c.addEventListener('pointerup', (e) => {
       if (this.drag && Math.abs(e.clientX - this.drag.x) < 6 && this.gomie) { this.gomie.squashKick(0.7); this.gomie.wobble(1); }
       this.drag = null;

@@ -257,8 +257,10 @@ export function equipSkin(profile, skinId, now = Date.now()) {
 }
 
 // Récompenses débloquées par la ligue (ex. couronne en Olympe).
-export function grantLeagueUnlocks(p) {
-  if (leagueFor(p.bestTrophies).id === 'olympe' && !p.skins.owned.includes('a-crown')) p.skins.owned.push('a-crown');
+export function grantLeagueUnlocks(profile) {
+  if (leagueFor(profile.bestTrophies).id !== 'olympe' || profile.skins.owned.includes('a-crown')) return profile;
+  const p = clone(profile);
+  p.skins.owned.push('a-crown');
   return p;
 }
 

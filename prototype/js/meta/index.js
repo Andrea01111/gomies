@@ -35,7 +35,13 @@ async function boot() {
   await store.init();
   const menu = document.getElementById('menu');
   const end = document.getElementById('end');
-  const preview = new GomiePreview(window.__gomiesAssets);
+  // vitrine 3D facultative : sans WebGL, les écrans restent utilisables
+  let preview;
+  try { preview = new GomiePreview(window.__gomiesAssets); }
+  catch (err) {
+    console.warn('[meta] vitrine 3D indisponible : ' + (err?.message || err));
+    preview = { setLook() {}, mount() {}, stop() {} };
+  }
   let helpOpen = false;
   const ui = new MetaUI(store, preview, {
     onPlay: () => document.getElementById('playBtn').click(),
@@ -61,8 +67,13 @@ async function boot() {
   sync();
 
   window.addEventListener('gomies:matchEnd', async (e) => {
-    const res = await store.act('reportMatch', { result: e.detail });
-    if (!res.error) ui.showRewards(end, res);
+    try {
+      const res = await store.act('reportMatch', { result: e.detail });
+      if (!res.error) ui.showRewards(end, res);
+      if (res.warning || res.error) ui.toast(res.warning || res.error, true);
+    } catch (err) {
+      console.warn('[meta] récompenses non enregistrées : ' + (err?.message || err));
+    }
   });
 }
 
