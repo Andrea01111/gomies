@@ -1,0 +1,34 @@
+# Publie le prototype (dossier prototype/) de la branche d'intégration
+# `staging` sur GitHub Pages : https://andrea01111.github.io/gomies/
+# Prérequis (une fois) : Settings > Pages > Source = « GitHub Actions »,
+# et `staging` autorisée dans Settings > Environments > github-pages.
+name: Pages (staging)
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: prototype
+      - id: deployment
+        uses: actions/deploy-pages@v4
