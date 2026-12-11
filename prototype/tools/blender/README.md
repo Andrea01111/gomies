@@ -37,11 +37,22 @@ Blender 4.5.17 LTS (build du 2026-11-24) a servi à générer la version
 courante ; les scripts sont déterministes (seeds fixes) — deux exécutions
 donnent des GLB identiques.
 
+### Sans Blender installé (Linux, CI, session cloud)
+
+Le module Python officiel `bpy` suffit (testé avec bpy 5.3.1, Python 3.13) :
+
+```bash
+python3 -m venv /tmp/bpyenv && /tmp/bpyenv/bin/pip install bpy
+GOMIES_ASSETS=/tmp/glbout /tmp/bpyenv/bin/python make_gomie.py
+# le dépôt stocke les .glb en base64 (js/assets.js décode les deux formats)
+base64 -w0 /tmp/glbout/gomie.glb > ../../assets/gomie.glb
+```
+
 ## Assets produits
 
 | Fichier | Contenu (noms d'objets = contrat runtime) | Tris |
 |---|---|---|
-| `gomie.glb` | Body (capsule r 0.70 + cylindre 0.52, blanc transmission 0.45, teinté au runtime), EyeL/EyeR (bombés), PupilL/PupilR, GlintL/GlintR, MouthIn (grande bouche ouverte), pivots ArmL/ArmR (+ ArmLMesh, bras boudinés sortis en biais **vers l'extérieur**), pivots FootL/FootR (+ FootLMesh) | 6312 |
+| `gomie.glb` | v0.4 fidèle à `Images/Personnage/image.jpeg` : Body (pilule-bloc à dessous plat, demi-largeur 0.40, teintée au runtime), EyeL/EyeR (gros, hauts, bombés), PupilL/PupilR, GlintL/GlintR, MouthIn (large sourire en D), Tongue, pivots ArmL/ArmR (+ ArmLMesh, gros boudins), pivots FootL/FootR à la hanche (+ FootLMesh, jambes boudinées) | ≈ 6 k |
 | `antenna.glb` `hat.glb` `glasses.glb` `crown.glb` `halo.glb` | accessoires des paliers 1→6 (halo = GOMYSSAH), positions déjà en repère gomie | 244–832 |
 | `coral1..4.glb` | branche de corail **ramifiée** (2-4 bras) + bouts **bulbeux** + boutons ; palettes rose/jaune, jaune/orange, violet/rose, orange/menthe ; origine au point d'ancrage paroi | 2444–2836 |
 | `rock.glb` | plateforme rocheuse irrégulière aplatie | 80 |

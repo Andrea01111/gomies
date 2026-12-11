@@ -587,6 +587,10 @@ class App {
     this.state = 'END';
     const { owner, reason } = this._pendingWin;
     this.hud.showEnd(owner === 'you', reason, this._statsHtml());
+    // méta-progression (js/meta) : récompenses de fin de partie
+    window.dispatchEvent(new CustomEvent('gomies:matchEnd', { detail: {
+      win: owner === 'you', reason, scores: { ...this.scores }, stats: { ...this.stats.you },
+    } }));
     this.sfx.setWind(0);
   }
 
@@ -698,11 +702,15 @@ class App {
   castSpell(owner, i) {
     if (this.state !== 'PLAYING' || this.paused) return false;
     if (this.energy[owner] < CFG.energy.spellCost) return false;
-    let ok = false;
-    if (i === 0) ok = this.drivers[owner].castShield();
-    else if (i === 1) ok = this.drivers[owner].castTurbo();
-    else if (i === 2) ok = this.sim.magnet(owner, CFG.spells.magnetDuration);
-    else if (i === 3) ok = this.sim.wave(owner);
+    // niveau de carte (méta-progression, js/meta) appliqué le temps du cast
+    const cast = () => {
+      if (i === 0) return this.drivers[owner].castShield();
+      if (i === 1) return this.drivers[owner].castTurbo();
+      if (i === 2) return this.sim.magnet(owner, CFG.spells.magnetDuration);
+      if (i === 3) return this.sim.wave(owner);
+      return false;
+    };
+    const ok = window.__gomiesMeta ? window.__gomiesMeta.withSpell(owner, i, cast) : cast();
     if (!ok) return false;
     this.energy[owner] -= CFG.energy.spellCost;
     this.sfx.spell();

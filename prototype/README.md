@@ -100,6 +100,37 @@ rayées**, **fusions bonus**, décor vivant (cascades, montgolfières, îles, dr
 - **Test dédié** : `node tools/test_fall_controls.cjs` (Playwright, téléphone 390×844
   tactile) vérifie tap/slides, alignement corps/caméra, absence de rotation sans
   contact, squash borné, prise ≤ 5 s sans fusion et draw calls < 200.
+## Méta-progression (comptes, collection, boutique — maquette sans backend)
+
+Accueil façon Clash Royale qui remplace le menu : **Combat**, **Collection**,
+**Boutique**, **Profil**, avec le vrai Gomie 3D en vitrine (couleur + accessoire équipés).
+
+- **Compte** : niveau + XP (parties et améliorations), pseudo modifiable, stats, historique.
+- **Trophées & ligues** : +30 / −18 par duel, 5 ligues (Prairie Bonbon → Olympe Gomie),
+  pas de descente de ligue. Le niveau des sorts de l'IA suit la ligue.
+- **Cartes de sorts améliorables** (choix d'Andrea, modèle Clash Royale) : cartes + or,
+  **+6 % de puissance par niveau** (durée Bouclier/Turbo/Aimant, dégâts + poussée Onde).
+- **Coffres** : 4 emplacements, gagnés en victoire (cycle fixe), un seul déverrouillage
+  à la fois, ouverture immédiate en gemmes, coffre gratuit toutes les 4 h.
+  Démo : minuteurs accélérés (`DEMO_TIME_SCALE`, 1 h = 1 min).
+- **Capitaliser sur ses acquis** : record de palier battu = gemmes bonus.
+- **Boutique fictive** (aucun paiement) : offres du jour, coffres, or, packs de gemmes
+  crédités gratuitement, cosmétiques.
+
+Code (nouveaux fichiers, `main.js` n'a que 2 points de contact) :
+
+| Fichier | Rôle |
+|---|---|
+| `js/meta/catalog.js` | contenu statique (cartes, ligues, coffres, boutique, courbes) |
+| `js/meta/rules.js` | règles **pures** (exécutables telles quelles côté serveur) |
+| `js/meta/store.js` | couche de données : `MetaStore` + `LocalAdapter` (localStorage) ; `RemoteAdapter` prêt pour le backend |
+| `js/meta/ui.js`, `css/meta.css` | écrans |
+| `js/meta/preview.js` | Gomie 3D de vitrine |
+| `js/meta/index.js` | branchement : bonus de sorts + événement `gomies:matchEnd` |
+
+Brancher un backend : `new MetaStore(new RemoteAdapter(url, token))` dans `js/meta/index.js`
+(mêmes actions : `reportMatch`, `openChest`, `upgradeCard`, `buyOffer`…). Réinitialiser :
+Profil → « Réinitialiser la progression » (clé localStorage `gomies.profile.v1`).
 
 ## Lancer le prototype
 

@@ -184,6 +184,8 @@ export class Gomie {
 
     // membres teintés de la couleur bonbon
     Assets.tintLimbs(model, this.candy);
+    // bras et jambes : même gelée que le corps (référence : un seul matériau gummy)
+    model.traverse((o) => { if (o.isMesh && /^(Arm|Foot).*Mesh$/.test(o.name)) o.material = this.bodyMesh.material; });
     this.limbs = [];
     for (const side of ['L', 'R']) {
       const armP = model.getObjectByName('Arm' + side);

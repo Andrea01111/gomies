@@ -39,8 +39,12 @@ function convertMaterials(root) {
     if (n === 'Body') return;                     // géré par gomie.js
     if (n.startsWith('Eye') || n.startsWith('Glint') || n === 'Tooth') {
       o.material = basicMat(0xffffff);
-    } else if (n.startsWith('Pupil') || n === 'MouthIn' || n.startsWith('Glass')) {
+    } else if (n.startsWith('Glass')) {
       o.material = basicMat(0x2A1C3E);
+    } else if (n.startsWith('Pupil')) {
+      o.material = basicMat(0x141B2E);            // pupilles bleu-noir (référence)
+    } else if (n === 'MouthIn') {
+      o.material = basicMat(0x123346);            // intérieur bleu nuit (référence)
     } else if (n === 'MouthIn2') {
       o.material = basicMat(0x4A2A56);            // intérieur plus clair
     } else if (n.startsWith('Cheek')) {
@@ -229,9 +233,12 @@ export class Assets {
   // ---------- teinte bonbon des membres (bras/pieds) ----------
   static tintLimbs(clone, candyHex) {
     const m = toonMat(candyHex);
+    // langue : même teinte que le corps, en plus clair (référence)
+    const tongue = toonMat(new THREE.Color(candyHex).lerp(new THREE.Color(0xFFFFFF), 0.22).getHex());
     clone.traverse((o) => {
       if (!o.isMesh) return;
       if (o.name.startsWith('Arm') || o.name.startsWith('Foot')) o.material = m;
+      else if (o.name === 'Tongue') o.material = tongue;
     });
   }
 
