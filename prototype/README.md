@@ -13,6 +13,43 @@ ciel bleu vif, nuages, île flottante avec château autour de l'arène.
 joueur** puis duel 100 % arène, **7 paliers d'évolution**, **pads lumineux**, **barrières
 rayées**, **fusions bonus**, décor vivant (cascades, montgolfières, îles, drapeaux).
 
+## Nouveautés v0.3 (refonte demandée par le game owner)
+
+- **Personnage fidèle à `Images/Personnage/image.jpeg`** : corps en surface de
+  révolution, ratio hauteur/largeur **2,5** (mesuré sur la référence, contre 1,37
+  avant), bras **sortis latéralement** (ils étaient enfouis de 0,065 sous la
+  surface), pieds visibles avec fente en V, grande bouche ouverte avec **langue
+  rose**, yeux bombés.
+- **Physique « personnage de GTA6 »** : le Gomie tombe **debout**. Plus aucune
+  rotation aléatoire au spawn ; il ne tourne sur lui-même **que sur un choc**
+  (`CFG.fall.upright`, `angularDamping` 2,4, `hitSpin` 3,2, vitesse angulaire
+  plafonnée par `maxSpin`).
+- **Tube élargi** : rayon 5,7 → **9,0**, obstacles tous les 18-22 u (10-12
+  rangées au lieu de 16-19), corail à **deux gaps opposés** (on choisit un
+  chemin au lieu de viser un trou de 60°).
+- **Plateformes praticables** : le Gomie s'y pose, se relève, **marche tout seul**
+  vers l'avant et **saute automatiquement** en fin de plateforme. En louper une
+  ne punit pas : il continue de chuter. Le disque de spawn a un **vrai collider**
+  (il était décoratif) : chaque lâcher commence debout dessus.
+- **Contrôles 2 doigts** (le joystick flottant disparaît) : un doigt **maintenu**
+  pour la direction (gauche/droite = Gomie, haut/bas = caméra **seulement**),
+  un second doigt qui **tape** = saut (maintien = saut plus long, appui long =
+  plongeon).
+- **Fusions** : le contact ne fusionne plus. Les Gomies identiques **se regroupent
+  tout seuls**, et le joueur fusionne par un **swipe qui relie deux jumeaux**.
+  Une **collision entre les deux Gomies en chute** les fusionne immédiatement.
+  Les parents **s'aspirent** (animation 0,3 s) au lieu de disparaître.
+- **Arène dynamique en cuvette** : rayon `13 × √(nbJoueurs/2)` (1v1 → 13),
+  fond plat à 0,55 R, remontée des bords et rappel vers le centre, cap ramené
+  à **12 Gomies/joueur**.
+- **Gabarit physique** : `CFG.gomie.hitR` découple le rayon de collision du
+  gabarit visuel (`TIERS[tier].r`), sinon l'hitbox restait 2,5× plus large que
+  le corps.
+- **Assets** : les `.glb`/images du dépôt sont stockés en base64 ; `js/assets.js`
+  détecte la signature `glTF` et décode seulement si nécessaire, donc les deux
+  conventions (binaire ou base64) se chargent. `js/pwa.js` reconstruit les
+  icônes et le manifest.
+
 ## Lancer le prototype
 
 ```bash

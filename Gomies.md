@@ -141,7 +141,36 @@ Des petits personnages **squishy** et gélatineux tombent en **chute libre dans 
 
 ---
 
-## 11. Prochaines étapes
+## 11. Décisions actées (session de refonte v0.3)
+
+1. **Déplacement** : la chute libre est conservée. Les plateformes sont des
+   surfaces où le Gomie se relève, marche tout seul vers l'avant et saute
+   automatiquement en fin de plateforme. **Louper une plateforme ne punit pas** :
+   il continue de chuter.
+2. **Contrôles mobiles — deux doigts** : un doigt **maintenu** pour la direction
+   (slide gauche/droite oriente et tourne le personnage ; slide haut/bas oriente
+   **uniquement** la caméra), un second doigt qui **tape** = saut. Le joystick
+   flottant est abandonné.
+3. **Couleur** : un set de couleur **fixe par joueur** pour toute la partie (plus
+   de couleur aléatoire à chaque saut). Les skins viendront plus tard.
+4. **Personnage** : fidélité prioritaire à `Images/Personnage/image.jpeg`
+   (ratio 2,5, bras latéraux, pieds visibles, grande bouche + langue). Physique
+   « personnage de GTA6 » : debout, rotation **uniquement sur un choc**.
+5. **Tube** : plus large, plus de plateformes, obstacles plus **gros** et plus
+   lisibles (un type d'obstacle = une lecture).
+6. **Arène** : **dynamique** selon le nombre de joueurs, en **cuvette**. Les
+   Gomies se regroupent tout seuls ; la **fusion est déclenchée par le joueur**
+   (swipe qui relie deux jumeaux). Une **collision entre les deux Gomies en
+   chute** les fusionne immédiatement.
+7. **Fusion** : un vrai moment d'animation — c'est la vitrine du jeu.
+
+Points encore ouverts :
+- Propriété du Gomie fusionné lors d'une collision en chute (implémenté : le
+  joueur qui a initié le contact garde le Gomie au palier +1).
+- Seuil qui distingue un swipe de fusion d'un simple glisser de placement.
+- Valeurs de la caméra (sensibilité et butées du pitch).
+
+## 12. Prochaines étapes
 
 - ✅ Ce checkpoint (résumé du concept).
 - 🎨 Images d'illustration et design des personnages avec **Gemini**.
