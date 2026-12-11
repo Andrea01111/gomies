@@ -150,9 +150,7 @@ export class FallDriver {
     this._plat = null;
     this.jumpCd = 0;
     this._fused = false;
-    this._plat = null;
     this._walkDir = { x: 1, z: 0 };
-    this.jumpCd = 0;
     this.bus.onEvent('spawn', { owner: this.owner, dropsLeft: this.dropsLeft });
   }
 
@@ -459,7 +457,7 @@ export class FallDriver {
     b.setVel(this._walkDir.x * sp, Math.min(b.vel.y, 0), this._walkDir.z * sp);
     const dx = (b.pos.x - P.x) / P.hx;
     const dz = (b.pos.z - P.z) / P.hz;
-    if (Math.max(Math.abs(dx), Math.abs(dz)) > 0.74) this.jump(0, true);
+    if (Math.hypot(dx, dz) > 0.78) this.jump(0, true);   // plateau rond
     return true;
   }
 

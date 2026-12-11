@@ -695,9 +695,11 @@ class App {
           this.stats[owner].perfects++;
           this.energy[owner] = Math.min(CFG.energy.max, this.energy[owner] + CFG.energy.fromPerfect);
           this.addScore(owner, CFG.score.perfectFall, data.pos, 'PARFAITE', '#8BFFB4');
-          if (data.fused) { /* l'annonce « PILE DESSUS » prime */ }
-          else if (owner === 'you') this.hud.announce('CHUTE PARFAITE !', 'big', '+3 · GOMIES JUMEAUX');
-          else this.hud.announce('IA : CHUTE PARFAITE', 'mid');
+          // si fusion d'atterrissage, l'annonce « PILE DESSUS » prime
+          if (!data.fused) {
+            if (owner === 'you') this.hud.announce('CHUTE PARFAITE !', 'big', '+3 · GOMIES JUMEAUX');
+            else this.hud.announce('IA : CHUTE PARFAITE', 'mid');
+          }
         }
         break;
       case 'critical':

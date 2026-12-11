@@ -356,10 +356,12 @@ export class Tube {
   // statique → pool de fusion PAR BANDE VERTICALE de 100 u (le culling
   // frustum peut alors exclure les bandes hors champ — sinon la géométrie
   // fusionnée du tube entier se rendrait même en vue arène)
-  _addStaticMesh(mesh, ownBand = false) {
+  // yHint : altitude de la bande pour une géométrie déjà en coordonnées
+  // monde (tiges en TubeGeometry, position = origine)
+  _addStaticMesh(mesh, ownBand = false, yHint) {
     mesh.raycast = () => {};
     mesh.traverse((o) => { o.raycast = () => {}; });
-    const y = ownBand ? CFG.tube.top : (mesh.position.y || 0);
+    const y = ownBand ? CFG.tube.top : (yHint !== undefined ? yHint : (mesh.position.y || 0));
     const band = Math.floor(y / 100);
     if (!this._bands.has(band)) this._bands.set(band, new THREE.Group());
     this._bands.get(band).add(mesh);
@@ -507,7 +509,7 @@ export class Tube {
       const end = new THREE.Vector3(Math.cos(a) * (d + rad * 0.5), yy - rad * 0.4, Math.sin(a) * (d + rad * 0.5));
       const tgeo = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(wall, mid, end), 10, 0.24, 6, false);
       const stem = new THREE.Mesh(tgeo, toonMat(0x14A89A));
-      this._addStaticMesh(stem);
+      this._addStaticMesh(stem, false, yy);
     }
     // petits polypes muraux (décor) pour annoncer la famille de loin
     for (let i = 0; i < 3; i++) {
@@ -531,11 +533,17 @@ export class Tube {
       const a = rng.angle();
       const d = rng.range(R * 0.30, R * 0.52);
       const px = Math.cos(a) * d, pz = Math.sin(a) * d;
-      const h = rng.range(1.9, 2.5), hx = h, hz = h;
-      const col = this.phys.staticCuboid(px, y, pz, hx, 0.3, hz, null, 'platform',
-        { type: 'obstacle', kind: 'walk', y, x: px, z: pz, hx, hz });
-      this._colliders.push(col);
-      this._makeTableCoral(px, y, pz, h * 1.3, a, rng);
+      // collider OCTOGONAL (2 carrés dont un tourné de 45°) qui épouse le
+      // plateau rond : pas de bord visible où l'on passerait au travers
+      const rad = rng.range(2.4, 3.2);
+      const h = rad * 0.95, hx = h, hz = h;
+      const q45 = { x: 0, y: Math.sin(Math.PI / 8), z: 0, w: Math.cos(Math.PI / 8) };
+      for (const q of [null, q45]) {
+        const col = this.phys.staticCuboid(px, y, pz, hx, 0.3, hz, q, 'platform',
+          { type: 'obstacle', kind: 'walk', y, x: px, z: pz, hx, hz });
+        this._colliders.push(col);
+      }
+      this._makeTableCoral(px, y, pz, rad, a, rng);
       this.obstacles.push({ kind: 'walk', y, angles: [a] });
       y -= rng.range(CFG.tube.platformStep[0], CFG.tube.platformStep[1]);
     }
@@ -574,14 +582,14 @@ export class Tube {
     // pied court : de la paroi au bord du plateau côté paroi (reste hors
     // du couloir de chute, ne masque jamais le Gomie)
     const R = CFG.tube.radius;
-    const dEdge = Math.max(Math.hypot(px, pz) + rad * 0.55, 0);
+    const dEdge = Math.hypot(px, pz) + rad * 0.55;
     const wall = new THREE.Vector3(Math.cos(a) * (R - 0.2), y - 2.6, Math.sin(a) * (R - 0.2));
     const mid = new THREE.Vector3(Math.cos(a) * (R - 0.6), y - 0.9, Math.sin(a) * (R - 0.6));
     const end = new THREE.Vector3(Math.cos(a) * dEdge, y - 0.15, Math.sin(a) * dEdge);
     const stem = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(wall, mid, end), 10, 0.32, 7, false),
       toonMat(0x2FA67A));
-    this._addStaticMesh(stem);
+    this._addStaticMesh(stem, false, y);
     // liseré lumineux : une plateforme praticable se lit de loin
     const ring = new THREE.Mesh(GEO.ring, glowMat(C_SAFE, 0.5));
     ring.rotation.x = Math.PI / 2;
