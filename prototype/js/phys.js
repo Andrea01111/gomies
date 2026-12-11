@@ -171,6 +171,7 @@ export class Phys {
   }
 
   staticCuboid(x, y, z, hx, hy, hz, quat, matName = 'obstacle', tag = null) {
+    quat = quat || { x: 0, y: 0, z: 0, w: 1 };   // null = pas de rotation
     const cd = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setTranslation(x, y, z)
       .setRotation(quat);
