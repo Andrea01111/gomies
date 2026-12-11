@@ -41,10 +41,18 @@ export const TIERS = [
   { name: "Gomzilla",  r: 1.90, hp: 300,  atk: { dmg: 21, cd: 3.2, range: 15.0 }, pts: 16 },
   { name: "GOMYSSAH",  r: 2.25, hp: 400,  atk: { dmg: 27, cd: 2.8, range: 16.5 }, pts: 22 },
 ];
+// Rayon de COLLISION = TIERS[tier].r * CFG.gomie.hitR.
+// Le modèle mesure 2.07 de haut pour 0.81 de large (ratio 2.5 mesuré sur
+// Images/Personnage/image.jpeg) : TIERS[tier].r reste l'échelle VISUELLE,
+// hitR ramène le gabarit physique sur la largeur réelle du corps.
 export const FINAL_TIER = TIERS.length - 1; // index du GOMYSSAH
 export const DROP_TIER = 0;                 // palier lâché dans le tube
 
 export const CFG = {
+  // ---- gabarit physique ----
+  gomie: {
+    hitR: 0.42,             // rayon de collision = TIERS.r * hitR
+  },
   match: {
     duration: 180,          // secondes
     respawnAtSameTime: true,// les deux joueurs lâchent ensemble au GO
@@ -77,11 +85,14 @@ export const CFG = {
     startDelay: 1.7,        // délai après atterrissage avant nouvelle chute
     deadDelay: 2.6,         // délai après Gomie écrasé
     minGapWall: 0.15,
-    // ---- culbutes (orientation 100 % PHYSIQUE) ----
-    spinMin: 2.2,           // rad/s — vitesse angulaire aléatoire au spawn
-    spinMax: 6.5,
-    angularDamping: 0.06,   // presque libre : il tourne pendant toute la chute
-    hitSpin: 9.0,           // couple de rotation ajouté à chaque choc
+    // ---- orientation : DEBOUT, réaliste (type personnage GTA6) ----
+    // Le Gomie tombe debout. Il ne tourne sur lui-même QUE sur un choc :
+    // aucune rotation aléatoire au spawn, retour vertical amorti, vitesse
+    // angulaire plafonnée pour ne jamais partir en toupie.
+    upright: 7.5,           // couple de redressement (retour debout)
+    angularDamping: 2.4,    // amortissement angulaire de croisière
+    hitSpin: 3.2,           // couple de rotation ajouté par un choc
+    maxSpin: 9.0,           // rad/s — plafond absolu de vitesse angulaire
     impactSquash: 0.075,    // squash ∝ vitesse d'impact
     landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
   },

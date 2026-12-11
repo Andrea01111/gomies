@@ -80,7 +80,7 @@ export class ArenaSim {
   }
 
   spawn(owner, tier, pos, popVy = 0, candy) {
-    const r = TIERS[tier].r;
+    const r = TIERS[tier].r * CFG.gomie.hitR;
     const body = this.phys.gomieBody({
       x: pos.x, y: Math.max(pos.y, r + 0.05), z: pos.z,
       r, mass: 1.2 + tier * 1.3, damping: 0.6,

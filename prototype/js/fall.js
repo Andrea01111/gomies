@@ -1,9 +1,10 @@
 // ============================================================
 // GOMIES — fall.js : FallDriver (un par joueur).
 // Spawn en haut du tube (palier DROP_TIER), pilotage horizontal,
-// CULBUTES LIBRES (rotation 100 % physique : vitesse angulaire
-// aléatoire au spawn, couple de contact à chaque choc, le Gomie
-// peut tomber tête la première), dégâts d'obstacles + knockback
+// ORIENTATION DEBOUT : aucune rotation gratuite, le Gomie ne tourne
+// sur lui-même QUE sur un choc (couple de contact + redressement
+// amorti, vitesse angulaire plafonnée) — physique réaliste type
+// personnage GTA6. Dégâts d'obstacles + knockback
 // (∝ vitesse d'impact réelle), atterrissage (gros squash +
 // poussière), handoff body+view vers arenaSim, compteur de
 // lâchers (fallsPerPlayer).
@@ -14,7 +15,9 @@ import { CFG, COLORS, TIERS, DROP_TIER } from './config.js';
 import { clamp, damp } from './utils.js';
 import { Gomie } from './gomie.js';
 
-const DROP_R = TIERS[DROP_TIER].r;
+const DROP_R = TIERS[DROP_TIER].r * CFG.gomie.hitR;
+const _q = new THREE.Quaternion();
+const _up = new THREE.Vector3();
 
 export class FallDriver {
   constructor(phys, scene, owner, deps) {
@@ -72,14 +75,10 @@ export class FallDriver {
     const r = DROP_R;
     const a = Math.random() * Math.PI * 2;
     const d = Math.random() * 1.7;
-    // vitesse angulaire INITIALE aléatoire : le Gomie culbute dès le lâcher
-    const spin = CFG.fall.spinMin + Math.random() * (CFG.fall.spinMax - CFG.fall.spinMin);
-    const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1;
-    const al = Math.hypot(ax, ay, az) || 1;
+    // il apparaît DEBOUT, sans aucune vitesse angulaire
     const body = this.phys.gomieBody({
       x: Math.cos(a) * d, y: CFG.tube.top + 2, z: Math.sin(a) * d,
       r, mass: 4, damping: 0, angDamping: CFG.fall.angularDamping,
-      spin: { x: (ax / al) * spin, y: (ay / al) * spin * 0.8, z: (az / al) * spin },
     });
     body.setVel(0, -2.5, 0);
     body.tag = { type: 'fall', owner: this.owner, driver: this };
@@ -121,6 +120,38 @@ export class FallDriver {
       (Math.random() - 0.5) * s * 0.9,
       az * s * sgn * (0.6 + Math.random() * 0.8)
     );
+  }
+
+  // Redressement amorti + plafond de vitesse angulaire. Le Gomie reste
+  // debout en chute ; seuls les chocs (couple de _flip) le font tourner.
+  _standUp(dt) {
+    const b = this.body;
+    if (!b) return;
+    const q = b.quat;
+    _q.set(q.x, q.y, q.z, q.w);
+    _up.set(0, 1, 0).applyQuaternion(_q);
+    const aw = b.angvel;
+    if (_up.y < 0.995) {
+      const angle = Math.acos(clamp(_up.y, -1, 1));
+      let ax = -_up.z, az = _up.x;
+      const al = Math.hypot(ax, az) || 1;
+      ax /= al; az /= al;
+      const gain = CFG.fall.upright * angle;
+      const k = clamp(6 * dt, 0, 1);
+      b.setAngvel(
+        aw.x + (ax * gain * 2.2 - aw.x) * k,
+        aw.y * (1 - k),
+        aw.z + (az * gain * 2.2 - aw.z) * k
+      );
+    }
+    // plafond : jamais de toupie
+    const w2 = b.angvel;
+    const w = Math.hypot(w2.x, w2.y, w2.z);
+    const maxS = CFG.fall.maxSpin;
+    if (w > maxS) {
+      const f = maxS / w;
+      b.setAngvel(w2.x * f, w2.y * f, w2.z * f);
+    }
   }
 
   // ---------- collisions (pendant le step : flags + vélocité) ----------
@@ -336,6 +367,9 @@ export class FallDriver {
           }
         }
       }
+
+      // ---- orientation : debout, rotation SEULEMENT sur un choc ----
+      this._standUp(dt);
 
       // applique les ajustements (une passe pour pos + vel)
       b.setPos(p.x, p.y, p.z);
