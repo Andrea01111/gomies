@@ -131,6 +131,60 @@ def make_capsule(name, r, L, radial=26, matseg=10):
     return ob
 
 
+# surface de révolution autour de l'axe local Z (rôti ensuite par RXn).
+# profile = [(rayon, z), ...] du pôle BAS au pôle HAUT ; rayon 0 aux pôles.
+def make_revolve(name, profile, radial=34):
+    mesh = bpy.data.meshes.new(name)
+    ob = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(ob)
+    verts = []
+    faces = []
+    rows = []
+    for (r, z) in profile:
+        if r <= 1e-6:
+            rows.append([len(verts)])
+            verts.append((0.0, 0.0, z))
+        else:
+            idx = []
+            for j in range(radial):
+                th = (j / radial) * math.pi * 2
+                idx.append(len(verts))
+                verts.append((r * math.cos(th), r * math.sin(th), z))
+            rows.append(idx)
+    for i in range(len(rows) - 1):
+        a, b = rows[i], rows[i + 1]
+        if len(a) == 1 and len(b) > 1:
+            for j in range(radial):
+                faces.append((a[0], b[j], b[(j + 1) % radial]))
+        elif len(a) > 1 and len(b) == 1:
+            for j in range(radial):
+                faces.append((a[j], a[(j + 1) % radial], b[0]))
+        elif len(a) > 1 and len(b) > 1:
+            for j in range(radial):
+                j2 = (j + 1) % radial
+                faces.append((a[j], a[j2], b[j2], b[j]))
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    recalc_normals(ob)
+    return ob
+
+
+def recalc_normals(ob):
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.select_all(action='DESELECT')
+    ob.select_set(True)
+    try:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    except Exception:
+        try:
+            bpy.ops.object.mode_set(mode='OBJECT')
+        except Exception:
+            pass
+
+
 def add_sphere(name, r, loc, scale=(1, 1, 1), m=None, segs=20, rings=14):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=r, segments=segs, ring_count=rings, location=loc)
     ob = bpy.context.active_object
@@ -213,6 +267,38 @@ def export(filename, objs):
 
 
 # ---------------- 1) gomie.glb ----------------
+# Dimensions de référence mesurées sur Images/Personnage/image.jpeg :
+#   corps : pilule MONO-VOLUME, hauteur 2.0 (y ∈ [-1, +1]) pour une
+#           demi-largeur de 0.405 → ratio hauteur/largeur ≈ 2.5
+#   yeux  : r 0.12 à ±0.25, tiers supérieur, écartés d'environ un
+#           diamètre d'œil, bombés (le centre dépasse la surface)
+#   bouche: ouverture 0.44 x 0.30 juste sous les yeux + LANGUE rose
+#   bras  : capsules r 0.075 sorties LATÉRALEMENT à mi-corps, pointe
+#           à ±0.70 (≈ 1.7 × la largeur du corps)
+#   pieds : 2 ergots r 0.13 à ±0.20 séparés par une fente en V
+BODY_R = 0.405
+
+BODY_PROFILE = [   # (rayon, z) du pôle bas au pôle haut
+    (0.000, -1.000),
+    (0.100, -0.985),
+    (0.190, -0.945),
+    (0.270, -0.870),
+    (0.330, -0.760),
+    (0.370, -0.620),
+    (0.395, -0.440),
+    (0.405, -0.220),
+    (0.405, 0.000),
+    (0.400, 0.220),
+    (0.390, 0.400),
+    (0.368, 0.560),
+    (0.330, 0.700),
+    (0.275, 0.820),
+    (0.195, 0.920),
+    (0.100, 0.985),
+    (0.000, 1.000),
+]
+
+
 def build_gomie():
     clear_scene()
     m_body = mat('GomieBody', '#FFFFFF', roughness=0.16, transmission=0.45, ior=1.36)
@@ -220,56 +306,56 @@ def build_gomie():
     m_pupil = mat('Pupil', '#2A1C3E', roughness=0.28)
     m_glint = mat('Glint', '#FFFFFF', roughness=0.0)
     m_mouth = mat('MouthIn', '#2A1C3E', roughness=0.65)
+    m_tongue = mat('Tongue', '#FF8FA8', roughness=0.35)
     m_limb = mat('Limb', '#FFFFFF', roughness=0.3)
 
     objs = []
 
-    # ---- corps : capsule haute (r 0.70, cylindre 0.52) → y ∈ [-0.96, +0.96]
-    body = make_capsule('Body', 0.70, 0.52, radial=30, matseg=12)
+    # ---- corps : surface de révolution (une seule mesh) ----
+    body = make_revolve('Body', BODY_PROFILE, radial=34)
     body.rotation_euler = RXn
-    body.scale = (1.0, 1.0, 1.02)     # léger allongement vertical
     assign(body, m_body)
     shade_smooth(body)
     objs.append(body)
 
-    # ---- gros yeux blancs (référence : très gros, rapprochés, BOMBÉS) ----
-    # z choisi pour que l'ellipsoïde d'œil DÉPASSE de la capsule
-    # (surface du corps à z≈0.70) : l'œil se lit comme une bille.
+    # ---- gros yeux blancs BOMBÉS + pupille + reflet ----
+    EYE_R, EYE_X, EYE_Y, EYE_Z = 0.122, 0.252, 0.350, 0.330
     for sx in (-1, 1):
         s = 'L' if sx < 0 else 'R'
-        objs.append(add_sphere('Eye' + s, 0.255, (0.275 * sx, 0.30, 0.545),
-                               scale=(1, 1.12, 0.86), m=m_eye, segs=22, rings=16))
-        objs.append(add_sphere('Pupil' + s, 0.120, (0.30 * sx, 0.315, 0.70),
-                               scale=(1, 1.05, 0.72), m=m_pupil, segs=16, rings=12))
-        objs.append(add_sphere('Glint' + s, 0.050, (0.232 * sx, 0.385, 0.745),
-                               m=m_glint, segs=12, rings=10))
+        objs.append(add_sphere('Eye' + s, EYE_R, (EYE_X * sx, EYE_Y, EYE_Z),
+                               scale=(1.0, 1.0, 0.90), m=m_eye, segs=24, rings=18))
+        objs.append(add_sphere('Pupil' + s, 0.062, (EYE_X * sx, EYE_Y, EYE_Z + 0.070),
+                               scale=(1.0, 1.0, 0.60), m=m_pupil, segs=18, rings=14))
+        objs.append(add_sphere('Glint' + s, 0.026,
+                               (EYE_X * sx + 0.030 * sx, EYE_Y + 0.038, EYE_Z + 0.098),
+                               m=m_glint, segs=10, rings=8))
 
-    # ---- grande bouche ouverte souriante (intérieur sombre, ressort de 0.06)
-    objs.append(add_sphere('MouthIn', 1.0, (0, -0.12, 0.655),
-                           scale=(0.235, 0.165, 0.11), m=m_mouth, segs=22, rings=14))
+    # ---- GRANDE bouche ouverte + langue rose ----
+    objs.append(add_sphere('MouthIn', 1.0, (0, 0.055, 0.348),
+                           scale=(0.205, 0.135, 0.105), m=m_mouth, segs=24, rings=16))
+    objs.append(add_sphere('Tongue', 1.0, (0, -0.012, 0.400),
+                           scale=(0.105, 0.048, 0.055), m=m_tongue, segs=18, rings=12))
 
-    # ---- 2 bras BOUDINÉS visibles (pivots animés au runtime) ----
-    # rz = sx * 1.05 : bras COURTS et ÉPAIS, sortis en biais vers le bas
-    # (comme la référence), jamais à l'intérieur du corps.
-    for sx, rz in ((-1, -1.05), (1, 1.05)):
+    # ---- bras COURTS et BOUDINÉS sortis LATÉRALEMENT ----
+    ARM_R, ARM_Y = 0.075, 0.010
+    for sx, rz in ((1, -0.14), (-1, 0.14)):
         s = 'L' if sx < 0 else 'R'
-        pivot = add_empty('Arm' + s, (0.58 * sx, 0.02, 0.02), rot=(0, 0, rz))
-        arm = make_capsule('Arm' + s + 'Mesh', 0.185, 0.20, radial=16, matseg=6)
-        arm.location = (0, -0.24, 0)   # pend le long de -Y local
-        arm.rotation_euler = RXn
+        pivot = add_empty('Arm' + s, (0.375 * sx, ARM_Y, 0), rot=(0, 0, rz))
+        arm = make_capsule('Arm' + s + 'Mesh', ARM_R, 0.185, radial=18, matseg=8)
+        arm.rotation_euler = (0, sx * math.pi / 2, 0)   # +Z local → ±X
         assign(arm, m_limb)
         shade_smooth(arm)
         arm.parent = pivot
+        arm.location = (0.155 * sx, 0.0, 0.0)
         objs.append(pivot)
         objs.append(arm)
 
-    # ---- 2 JAMBES / pieds (pivots, dépassent sous le corps) ----
+    # ---- 2 pieds ergotés, séparés par une fente en V ----
     for sx in (-1, 1):
         s = 'L' if sx < 0 else 'R'
-        pivot = add_empty('Foot' + s, (0.30 * sx, -0.86, 0.10))
-        foot = add_sphere('Foot' + s + 'Mesh', 0.235, (0, -0.02, 0),
-                          m=m_limb, segs=16, rings=12)
-        foot.scale = (1.0, 0.86, 1.18)
+        pivot = add_empty('Foot' + s, (0.200 * sx, -0.960, 0.015))
+        foot = add_sphere('Foot' + s + 'Mesh', 0.130, (0, 0, 0), m=m_limb, segs=18, rings=14)
+        foot.scale = (1.0, 0.86, 1.10)
         foot.parent = pivot
         objs.append(pivot)
         objs.append(foot)
@@ -283,8 +369,8 @@ def build_antenna():
     m_gold = mat('Gold', '#FFC93C', roughness=0.3)
     m_cream = mat('Cream', '#FFF6E9', roughness=0.4)
     objs = [
-        add_cyl('AntennaRod', 0.026, 0.026, 0.34, (0.02, 1.12, 0), m=m_gold, segs=8),
-        add_sphere('AntennaBall', 0.07, (0.06, 1.32, 0), m=m_cream, segs=12, rings=10),
+        add_cyl('AntennaRod', 0.024, 0.024, 0.30, (0.012, 1.14, 0), m=m_gold, segs=8),
+        add_sphere('AntennaBall', 0.062, (0.035, 1.31, 0), m=m_cream, segs=12, rings=10),
     ]
     export('antenna.glb', objs)
 
@@ -294,8 +380,8 @@ def build_hat():
     m_grape = mat('Grape', '#9B5BFF', roughness=0.4)
     m_cream = mat('Cream', '#FFF6E9', roughness=0.4)
     objs = [
-        add_cyl('HatCone', 0.27, 0.0, 0.58, (0, 1.20, 0), m=m_grape, segs=20),
-        add_sphere('HatPom', 0.08, (-0.08, 1.5, 0), m=m_cream, segs=12, rings=10),
+        add_cyl('HatCone', 0.215, 0.0, 0.52, (0, 1.16, 0), m=m_grape, segs=20),
+        add_sphere('HatPom', 0.068, (-0.05, 1.42, 0), m=m_cream, segs=12, rings=10),
     ]
     export('hat.glb', objs)
 
@@ -304,9 +390,9 @@ def build_glasses():
     clear_scene()
     m_ink = mat('Ink', '#2B2140', roughness=0.25)
     objs = [
-        add_cube('GlassL', 1.0, (-0.28, 0.30, 0.66), scale=(0.40, 0.30, 0.09), m=m_ink),
-        add_cube('GlassR', 1.0, (0.28, 0.30, 0.66), scale=(0.40, 0.30, 0.09), m=m_ink),
-        add_cube('GlassBridge', 1.0, (0, 0.30, 0.66), scale=(0.14, 0.06, 0.06), m=m_ink),
+        add_cube('GlassL', 1.0, (-0.250, 0.350, 0.430), scale=(0.245, 0.220, 0.075), m=m_ink),
+        add_cube('GlassR', 1.0, (0.250, 0.350, 0.430), scale=(0.245, 0.220, 0.075), m=m_ink),
+        add_cube('GlassBridge', 1.0, (0, 0.350, 0.430), scale=(0.075, 0.045, 0.045), m=m_ink),
     ]
     export('glasses.glb', objs)
 
@@ -314,11 +400,11 @@ def build_glasses():
 def build_crown():
     clear_scene()
     m_gold = mat('Gold', '#FFC93C', roughness=0.25, metallic=0.3)
-    objs = [add_cyl('CrownBand', 0.29, 0.36, 0.23, (0, 1.04, 0), m=m_gold, segs=14)]
+    objs = [add_cyl('CrownBand', 0.235, 0.285, 0.19, (0, 0.995, 0), m=m_gold, segs=14)]
     for i in range(5):
         a = (i / 5) * math.pi * 2
-        objs.append(add_cyl('CrownSpike%d' % i, 0.07, 0.0, 0.17,
-                            (math.cos(a) * 0.32, 1.235, math.sin(a) * 0.32),
+        objs.append(add_cyl('CrownSpike%d' % i, 0.058, 0.0, 0.145,
+                            (math.cos(a) * 0.255, 1.155, math.sin(a) * 0.255),
                             m=m_gold, segs=8))
     export('crown.glb', objs)
 
@@ -328,12 +414,12 @@ def build_halo():
     clear_scene()
     m_gold = mat('Gold', '#FFC93C', roughness=0.2, metallic=0.35)
     m_cream = mat('Cream', '#FFF6E9', roughness=0.3)
-    objs = [add_torus('HaloRing', 0.34, 0.055, (0, 1.42, 0), m=m_gold,
+    objs = [add_torus('HaloRing', 0.255, 0.045, (0, 1.30, 0), m=m_gold,
                       rot=(math.pi / 2, 0, 0), major=32, minor=8)]
     for i in range(4):
         a = (i / 4) * math.pi * 2 + 0.4
-        objs.append(add_sphere('HaloSpark%d' % i, 0.05,
-                               (math.cos(a) * 0.34, 1.52, math.sin(a) * 0.34),
+        objs.append(add_sphere('HaloSpark%d' % i, 0.042,
+                               (math.cos(a) * 0.255, 1.375, math.sin(a) * 0.255),
                                m=m_cream, segs=8, rings=6))
     export('halo.glb', objs)
 

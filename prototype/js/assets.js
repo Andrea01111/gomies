@@ -158,6 +158,32 @@ const MERGE_ON_LOAD = [
   'balloon', 'barrier', 'island', 'tree', 'cone',
 ];
 
+// ---------- lecture d'un GLB, binaire OU base64 ----------
+// Les .glb du dépôt sont stockés en base64 texte (signature "Z2xU"),
+// mais le pipeline Blender peut aussi produire du binaire : on détecte
+// la signature "glTF" sur les 4 premiers octets et on décode seulement
+// si nécessaire. Un clone frais charge donc ses assets dans les 2 cas.
+const GLB_MAGIC = [0x67, 0x6C, 0x54, 0x46];   // "glTF"
+
+export function isBinaryGlb(u8) {
+  return u8.length > 4 && GLB_MAGIC.every((b, i) => u8[i] === b);
+}
+
+export function decodeBase64ToBytes(text) {
+  const clean = text.replace(/[^A-Za-z0-9+/=]/g, '');
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function fetchAssetBytes(url) {
+  const res = await fetch(url, { cache: 'force-cache' });
+  if (!res.ok) throw new Error(`Asset introuvable : ${url} (${res.status})`);
+  const u8 = new Uint8Array(await res.arrayBuffer());
+  return isBinaryGlb(u8) ? u8 : decodeBase64ToBytes(new TextDecoder().decode(u8));
+}
+
 // ---------- Assets : cache + helpers ----------
 export class Assets {
   constructor() {
@@ -177,7 +203,8 @@ export class Assets {
     ];
     let done = 0;
     await Promise.all(names.map(async (name) => {
-      const gltf = await this.loader.loadAsync(`./assets/${name}.glb`);
+      const bytes = await fetchAssetBytes(`./assets/${name}.glb`);
+      const gltf = await this.loader.parseAsync(bytes.buffer, './assets/');
       const scene = gltf.scene;
       scene.name = name;
       convertMaterials(scene);

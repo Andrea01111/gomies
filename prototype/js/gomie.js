@@ -177,7 +177,7 @@ export class Gomie {
       });
       const footP = model.getObjectByName('Foot' + side);
       this.limbs.push({
-        pivot: footP, base: { x: 0, z: 0 },
+        pivot: footP, base: { x: 0, z: 0, y: footP.position.y },
         phase: side === 'L' ? Math.PI * 0.5 : Math.PI * 1.5, isArm: false,
       });
     }
@@ -304,7 +304,7 @@ export class Gomie {
         L.pivot.rotation.z = L.base.z + Math.cos(this._t * flailFreq + L.phase) * flailAmp * 0.75;
       } else {
         L.pivot.rotation.x = s * flailAmp * 0.7;
-        L.pivot.position.y = -0.86 + Math.abs(s) * flailAmp * 0.05;
+        L.pivot.position.y = L.base.y + Math.abs(s) * flailAmp * 0.05;
       }
     }
 

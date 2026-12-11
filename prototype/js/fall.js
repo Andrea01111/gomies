@@ -1,9 +1,10 @@
 // ============================================================
 // GOMIES — fall.js : FallDriver (un par joueur).
 // Spawn en haut du tube (palier DROP_TIER), pilotage horizontal,
-// CULBUTES LIBRES (rotation 100 % physique : vitesse angulaire
-// aléatoire au spawn, couple de contact à chaque choc, le Gomie
-// peut tomber tête la première), dégâts d'obstacles + knockback
+// ORIENTATION DEBOUT : aucune rotation gratuite, le Gomie ne tourne
+// sur lui-même QUE sur un choc (couple de contact + redressement
+// amorti, vitesse angulaire plafonnée) — physique réaliste type
+// personnage GTA6. Dégâts d'obstacles + knockback
 // (∝ vitesse d'impact réelle), atterrissage (gros squash +
 // poussière), handoff body+view vers arenaSim, compteur de
 // lâchers (fallsPerPlayer).
@@ -14,7 +15,9 @@ import { CFG, COLORS, TIERS, DROP_TIER } from './config.js';
 import { clamp, damp } from './utils.js';
 import { Gomie } from './gomie.js';
 
-const DROP_R = TIERS[DROP_TIER].r;
+const DROP_R = TIERS[DROP_TIER].r * CFG.gomie.hitR;
+const _q = new THREE.Quaternion();
+const _up = new THREE.Vector3();
 
 export class FallDriver {
   constructor(phys, scene, owner, deps) {
@@ -72,14 +75,12 @@ export class FallDriver {
     const r = DROP_R;
     const a = Math.random() * Math.PI * 2;
     const d = Math.random() * 1.7;
-    // vitesse angulaire INITIALE aléatoire : le Gomie culbute dès le lâcher
-    const spin = CFG.fall.spinMin + Math.random() * (CFG.fall.spinMax - CFG.fall.spinMin);
-    const ax = Math.random() * 2 - 1, ay = Math.random() * 2 - 1, az = Math.random() * 2 - 1;
-    const al = Math.hypot(ax, ay, az) || 1;
+    // il apparaît DEBOUT, sans aucune vitesse angulaire
     const body = this.phys.gomieBody({
-      x: Math.cos(a) * d, y: CFG.tube.top + 2, z: Math.sin(a) * d,
+      x: Math.cos(a) * d,
+      y: CFG.tube.top + 1.45 + DROP_R + CFG.tube.spawnPadDrop,
+      z: Math.sin(a) * d,
       r, mass: 4, damping: 0, angDamping: CFG.fall.angularDamping,
-      spin: { x: (ax / al) * spin, y: (ay / al) * spin * 0.8, z: (az / al) * spin },
     });
     body.setVel(0, -2.5, 0);
     body.tag = { type: 'fall', owner: this.owner, driver: this };
@@ -104,6 +105,12 @@ export class FallDriver {
     this._stuckY0 = undefined;
     this._stuckTime = 0;
     this._stuckN = 0;
+    this._plat = null;
+    this.jumpCd = 0;
+    this._fused = false;
+    this._plat = null;
+    this._walkDir = { x: 1, z: 0 };
+    this.jumpCd = 0;
     this.bus.onEvent('spawn', { owner: this.owner, dropsLeft: this.dropsLeft });
   }
 
@@ -121,6 +128,38 @@ export class FallDriver {
       (Math.random() - 0.5) * s * 0.9,
       az * s * sgn * (0.6 + Math.random() * 0.8)
     );
+  }
+
+  // Redressement amorti + plafond de vitesse angulaire. Le Gomie reste
+  // debout en chute ; seuls les chocs (couple de _flip) le font tourner.
+  _standUp(dt) {
+    const b = this.body;
+    if (!b) return;
+    const q = b.quat;
+    _q.set(q.x, q.y, q.z, q.w);
+    _up.set(0, 1, 0).applyQuaternion(_q);
+    const aw = b.angvel;
+    if (_up.y < 0.995) {
+      const angle = Math.acos(clamp(_up.y, -1, 1));
+      let ax = -_up.z, az = _up.x;
+      const al = Math.hypot(ax, az) || 1;
+      ax /= al; az /= al;
+      const gain = CFG.fall.upright * angle;
+      const k = clamp(6 * dt, 0, 1);
+      b.setAngvel(
+        aw.x + (ax * gain * 2.2 - aw.x) * k,
+        aw.y * (1 - k),
+        aw.z + (az * gain * 2.2 - aw.z) * k
+      );
+    }
+    // plafond : jamais de toupie
+    const w2 = b.angvel;
+    const w = Math.hypot(w2.x, w2.y, w2.z);
+    const maxS = CFG.fall.maxSpin;
+    if (w > maxS) {
+      const f = maxS / w;
+      b.setAngvel(w2.x * f, w2.y * f, w2.z * f);
+    }
   }
 
   // ---------- collisions (pendant le step : flags + vélocité) ----------
@@ -142,10 +181,23 @@ export class FallDriver {
       return;
     }
     if (tag.type === 'fall') {
-      // les deux Gomies qui tombent se percutent : fun, zéro dégât
+      // PERFECT EN CHUTE : les deux Gomies qui tombent se percutent ->
+      // ils FUSIONNENT immédiatement (plus de simple rebond).
       this.sfx.boing(0.9);
       this.view && this.view.squashKick(0.45);
       this._flip(normal, f * 0.6);
+      if (CFG.merge.fuseInAir) this._fuseWith(this.other, this.body.pos);
+      return;
+    }
+    if (tag.type === 'obstacle' &&
+        (tag.kind === 'walk' || tag.kind === 'platform' || tag.kind === 'spawnpad')) {
+      // surface PRATICABLE : aucun dégât, il se pose dessus et se relève.
+      // La marche reprend dans postStep (voir _updateWalk).
+      this.view && this.view.squashKick(sq * 0.5);
+      this.sfx.boing(0.18);
+      if (normal.y > 0.25 && this.body.vel.y < 2) {
+        this._plat = { x: tag.x, z: tag.z, y: tag.y + 0.3, hx: tag.hx, hz: tag.hz };
+      }
       return;
     }
     if (tag.type === 'obstacle') {
@@ -207,13 +259,89 @@ export class FallDriver {
     if (this.body) {
       const v = this.body.vel;
       this.body.setVel(v.x, -CFG.fall.diveSpeed * 0.85, v.z);
-      // le plongeon accélère la vrille
-      this.body.addAngvel(
-        (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6
-      );
+      // bascule vers l'AVANT, contrôlée (plus de vrille aléatoire)
+      const l = Math.hypot(v.x, v.z) || 1;
+      this.body.setAngvel(-(v.z / l) * CFG.fall.maxSpin * 0.6, 0, (v.x / l) * CFG.fall.maxSpin * 0.6);
     }
     this.view && this.view.stretch(0.5);
     this.sfx.boing(0.4);
+  }
+
+  // Fusion EN CHUTE : les deux Gomies qui se percutent deviennent un seul
+  // Gomie au palier +1. Il appartient à celui qui a initié le contact ;
+  // l'autre joueur perd son lâcher. À trancher avec le game owner si la
+  // règle doit être inversée (voir la PR).
+  _fuseWith(other, pos) {
+    if (!other || this._fused || other._fused) return;
+    if (this.state !== 'falling' || other.state !== 'falling') return;
+    this._fused = true;
+    other._fused = true;
+    const at = { x: pos.x, y: 6, z: pos.z };
+    this.fx.goo.burst(at, this.view ? this.view.candy : COLORS.gold, { n: 18, power: 8, up: 7, size: 0.14 });
+    this.fx.rings.pulse(at, COLORS.gold, 4.2, 0.6);
+    this.fx.shake.add(0.35);
+    this.sfx.plip(DROP_TIER + 1);
+    this.arena.spawn(this.owner, DROP_TIER + 1, at, CFG.merge.popVy, this.view ? this.view.candy : undefined);
+    this.bus.onEvent('fuse', { owner: this.owner, other: other.owner });
+    other._endFall();
+    this._endFall();
+  }
+
+  // sortie de chute sans atterrissage (fusion en vol)
+  _endFall() {
+    const b = this.body;
+    if (b) {
+      b.onHit = null;
+      b.tag = null;
+      b.remove();
+    }
+    if (this.view) {
+      this.view.dispose();
+      this.view = null;
+    }
+    this.body = null;
+    this.state = 'cooldown';
+    this.timer = CFG.fall.startDelay;
+    if (this.owner === 'you') {
+      this.sfx.setWind(0);
+      if (this.marker) this.marker.hide();
+    }
+  }
+
+  // Saut : déclenché par le joueur (tap) ou automatiquement en fin de
+  // plateforme. Une charge courte augmente légèrement l'impulsion.
+  jump(charge = 0, auto = false) {
+    if (this.state !== 'falling' || !this.body || this.jumpCd > 0) return false;
+    this.jumpCd = CFG.fall.jumpCooldown;
+    const b = this.body;
+    const vy = CFG.fall.jumpVy * (0.88 + 0.28 * clamp(charge, 0, 1));
+    b.setVel(b.vel.x, vy, b.vel.z);
+    this._plat = null;
+    this.view && this.view.squashKick(auto ? 0.35 : 0.55);
+    this.sfx.boing(auto ? 0.32 : 0.5);
+    if (!auto) this.bus.onEvent('jump', { owner: this.owner });
+    return true;
+  }
+
+  // Marche automatique sur une plateforme : il avance seul dans la
+  // direction du joueur (ou la dernière), et saute TOUT SEUL quand la
+  // plateforme se termine. Louper la plateforme ne punit pas : il
+  // retombe simplement dans le vide.
+  _updateWalk(dt, input) {
+    const P = this._plat;
+    if (!P) return false;
+    const b = this.body;
+    if (b.pos.y < P.y - 1.0) { this._plat = null; return false; }
+    const ix = clamp(input ? input.x : 0, -1, 1);
+    const iz = clamp(input ? input.z : 0, -1, 1);
+    const m = Math.hypot(ix, iz);
+    if (m > 0.25) { this._walkDir.x = ix / m; this._walkDir.z = iz / m; }
+    const sp = CFG.fall.walkSpeed;
+    b.setVel(this._walkDir.x * sp, Math.min(b.vel.y, 0), this._walkDir.z * sp);
+    const dx = (b.pos.x - P.x) / P.hx;
+    const dz = (b.pos.z - P.z) / P.hz;
+    if (Math.max(Math.abs(dx), Math.abs(dz)) > 0.74) this.jump(0, true);
+    return true;
   }
 
   castShield() {
@@ -235,6 +363,7 @@ export class FallDriver {
     this.turboT = Math.max(0, this.turboT - dt);
     this.diveT = Math.max(0, this.diveT - dt);
     this.diveCd = Math.max(0, this.diveCd - dt);
+    this.jumpCd = Math.max(0, this.jumpCd - dt);
 
     if (this.state !== 'falling' || !this.body) {
       if (this.owner === 'you') this.sfx.setWind(0);
@@ -243,9 +372,11 @@ export class FallDriver {
     const b = this.body;
     const ix = clamp(input ? input.x : 0, -1, 1);
     const iz = clamp(input ? input.z : 0, -1, 1);
-    const vx = damp(b.vel.x, ix * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
-    const vz = damp(b.vel.z, iz * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
-    b.setVel(vx, b.vel.y, vz);
+    if (!this._updateWalk(dt, input)) {
+      const vx = damp(b.vel.x, ix * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
+      const vz = damp(b.vel.z, iz * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
+      b.setVel(vx, b.vel.y, vz);
+    }
 
     // vent : gain ∝ vitesse (joueur seulement)
     if (this.owner === 'you') {
@@ -336,6 +467,9 @@ export class FallDriver {
           }
         }
       }
+
+      // ---- orientation : debout, rotation SEULEMENT sur un choc ----
+      this._standUp(dt);
 
       // applique les ajustements (une passe pour pos + vel)
       b.setPos(p.x, p.y, p.z);

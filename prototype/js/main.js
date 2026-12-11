@@ -5,7 +5,7 @@
 // arène, PiP, machine à états, entrées.
 // ============================================================
 import * as THREE from 'three';
-import { CFG, COLORS, TIERS, FINAL_TIER } from './config.js';
+import { CFG, COLORS, TIERS, FINAL_TIER, arenaRadius } from './config.js';
 import { Sfx, clamp, damp, lerp } from './utils.js';
 import * as V from './visuals.js';
 import { Phys } from './phys.js';
@@ -143,6 +143,9 @@ class App {
     window.addEventListener('keydown', unlock);
 
     // ---------- arène + sim ----------
+    // arène DYNAMIQUE : le rayon suit le nombre de joueurs (1v1 -> 13).
+    // Doit être fixé AVANT la construction de l'arène, qui le lit.
+    CFG.arena.radius = arenaRadius(CFG.match.players || 2);
     this.arena = new Arena(this.scene, this.phys, assets);
     this.arena.finalize();
     this.sim = new ArenaSim(this.phys, this.scene, this._makeBus());
@@ -156,6 +159,9 @@ class App {
       you: new FallDriver(this.phys, this.scene, 'you', this._driverDeps('you')),
       ai: new FallDriver(this.phys, this.scene, 'ai', this._driverDeps('ai')),
     };
+    // chaque chuteur connaît l'autre : la collision en vol les fusionne
+    this.drivers.you.other = this.drivers.ai;
+    this.drivers.ai.other = this.drivers.you;
     this.brain = new AIBrain(this.drivers.ai, {
       arena: this.sim,
       sfx: this.sfx,
@@ -197,6 +203,8 @@ class App {
     this.keys = new Set();
     this.mouse = null;
     this.pointers = new Map();
+    this.camPitch = 0;          // inclinaison caméra (doigt maintenu, axe vertical)
+    this._camPitchBase = 0;
     this._bindInput();
 
     // resize + boucle
@@ -251,7 +259,8 @@ class App {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       switch (e.code) {
-        case 'Space': this.drivers.you.dive(); break;
+        case 'Space': this.drivers.you.jump(1); break;
+        case 'ShiftLeft': case 'ShiftRight': this.drivers.you.dive(); break;
         case 'Digit1': this.castSpell('you', 0); break;
         case 'Digit2': this.castSpell('you', 1); break;
         case 'Digit3': this.castSpell('you', 2); break;
@@ -310,14 +319,19 @@ class App {
     }
 
     if (e.pointerType === 'touch') {
-      if (x < this.W / 2) {
-        // joystick flottant moitié gauche
-        this.pointers.set(e.pointerId, { mode: 'joy', ox: x, oy: y, vx: 0, vy: 0 });
-        this.hud.setJoy(true, x, y, 0, 0);
+      // Deux contrôles seulement pendant la chute :
+      //  - 1er doigt MAINTENU : gauche/droite = oriente et tourne le Gomie,
+      //    haut/bas = oriente UNIQUEMENT la caméra
+      //  - 2e doigt : TAP = saut (maintien = saut plus long, >0.6 s = plongeon)
+      let hasDir = false;
+      for (const p of this.pointers.values()) if (p.mode === 'dir') hasDir = true;
+      if (!hasDir) {
+        this._camPitchBase = this.camPitch;
+        this.pointers.set(e.pointerId, { mode: 'dir', ox: x, oy: y, vx: 0 });
       } else {
-        // tap moitié droite pendant SA chute = plongeon
-        this.drivers.you.dive();
+        this.pointers.set(e.pointerId, { mode: 'jump', t0: performance.now() });
       }
+      return;
     }
   }
 
@@ -328,14 +342,12 @@ class App {
     }
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
-    if (p.mode === 'joy') {
-      let dx = x - p.ox, dy = y - p.oy;
-      const m = Math.hypot(dx, dy);
-      const max = 46;
-      if (m > max) { dx = dx / m * max; dy = dy / m * max; }
-      p.vx = dx / max; p.vy = dy / max;
-      this.hud.setJoy(true, p.ox, p.oy, dx, dy);
-    } else {
+    if (p.mode === 'dir') {
+      const dx = x - p.ox, dy = y - p.oy;
+      // horizontal : direction du Gomie · vertical : caméra SEULEMENT
+      p.vx = Math.max(-1, Math.min(1, dx / 52));
+      this.camPitch = Math.max(-0.45, Math.min(0.45, this._camPitchBase + dy / 300));
+    } else if (p.mode !== 'jump') {
       this._dragMoveTo(x, y, p.mode === 'drag-pip' ? this.pipCam : this.cam);
     }
   }
@@ -344,8 +356,25 @@ class App {
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
     this.pointers.delete(e.pointerId);
-    if (p.mode === 'joy') this.hud.setJoy(false);
-    else this.sim.dragEnd();
+    if (p.mode === 'drag-main' || p.mode === 'drag-pip') {
+      // SWIPE QUI RELIE DEUX JUMEAUX : relâcher le glisser sur un Gomie
+      // identique du même propriétaire déclenche la FUSION.
+      const { x, y } = this._localXY(e);
+      const cam = p.mode === 'drag-pip' ? this.pipCam : this.cam;
+      const ndc = p.mode === 'drag-pip' ? this._pipNDC(x, y) : this._mainNDC(x, y);
+      const target = this._pickGomie(ndc, cam);
+      const dragged = this.sim.drag ? this.sim.drag.g : null;
+      if (dragged && target && target !== dragged) this.sim.requestMerge(dragged, target);
+    }
+    if (p.mode === 'jump') {
+      const held = (performance.now() - p.t0) / 1000;
+      if (held > 0.6) this.drivers.you.dive();
+      else this.drivers.you.jump(Math.min(1, held / CFG.fall.jumpCharge));
+    } else if (p.mode === 'dir') {
+      this._camPitchBase = this.camPitch;
+    } else {
+      this.sim.dragEnd();
+    }
   }
 
   _mainNDC(x, y) {
@@ -401,8 +430,9 @@ class App {
     if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
     if (x || z) { const m = Math.hypot(x, z); return { x: x / m, z: z / m }; }
 
+    // doigt maintenu : horizontal = direction du Gomie, vertical = caméra
     for (const p of this.pointers.values()) {
-      if (p.mode === 'joy') return { x: clamp(p.vx, -1, 1), z: clamp(p.vy, -1, 1) };
+      if (p.mode === 'dir' && Math.abs(p.vx) > 0.06) return { x: clamp(p.vx, -1, 1), z: 0 };
     }
 
     if (this.mouse && performance.now() - this.mouse.t < 1600 && !this.sim.dragging) {
@@ -704,6 +734,14 @@ class App {
       const lookY = lerp(c.fallLook.y, c.aimLook.y, blend);
       px = b.x; py = b.y + offY; pz = b.z + offZ;
       lx = b.x; ly = b.y + lookY; lz = b.z;
+      // inclinaison caméra (slide vertical du doigt maintenu) : on fait
+      // pivoter le vecteur caméra→cible autour de X, le regard reste sur le Gomie
+      if (this.camPitch) {
+        const dy = py - ly, dz = pz - lz;
+        const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+        py = ly + dy * cp - dz * sp;
+        pz = lz + dy * sp + dz * cp;
+      }
       lambda = c.followLerp;
     } else {
       px = 0; py = c.arenaPos.y; pz = c.arenaPos.z;

@@ -279,9 +279,13 @@
       <div id="logo">GOMIES</div>
       <div id="logoSub">PROTOTYPE v0.2 · DUEL VS IA</div>
       <div class="help">
-        <b>CHUTE</b> — Dirige avec <span class="kbd">ZQSD</span>/<span class="kbd">←↑↓→</span> ou la souris ·
-        <span class="kbd">ESPACE</span> plongeon rapide (droite de l'écran au tactile)<br>
-        <b>CULBUTES</b> — ton Gomie tourne librement : il peut tomber tête la première !<br>
+        <b>CHUTE</b> — <b>Doigt maintenu</b> : glisse à gauche/droite pour diriger le Gomie,
+        haut/bas pour incliner la caméra · <b>Autre doigt : tap</b> = saut
+        (maintien = saut plus long, appui long = plongeon)<br>
+        <b>CLAVIER</b> — <span class="kbd">ZQSD</span>/<span class="kbd">←↑↓→</span> diriger ·
+        <span class="kbd">ESPACE</span> saut · <span class="kbd">MAJ</span> plongeon<br>
+        <b>PLATEFORMES</b> — ton Gomie s'y pose, se relève et <b>marche tout seul</b> ;
+        il saute automatiquement en fin de plateforme. En louper une ne punit pas.<br>
         <b>ARÈNE</b> — Clique/glisse tes Gomies pour les placer · Fusionne 2 Gomies
         identiques pour évoluer (7 paliers) · Les <b>pads</b> lumineux rapportent énergie
         et points<br>
@@ -322,6 +326,7 @@
       "rapier": "./vendor/rapier.js"
   } }
   </script>
+  <script type="module" src="./js/pwa.js"></script>
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

@@ -41,25 +41,51 @@ export const TIERS = [
   { name: "Gomzilla",  r: 1.90, hp: 300,  atk: { dmg: 21, cd: 3.2, range: 15.0 }, pts: 16 },
   { name: "GOMYSSAH",  r: 2.25, hp: 400,  atk: { dmg: 27, cd: 2.8, range: 16.5 }, pts: 22 },
 ];
+// Rayon de COLLISION = TIERS[tier].r * CFG.gomie.hitR.
+// Le modèle mesure 2.07 de haut pour 0.81 de large (ratio 2.5 mesuré sur
+// Images/Personnage/image.jpeg) : TIERS[tier].r reste l'échelle VISUELLE,
+// hitR ramène le gabarit physique sur la largeur réelle du corps.
 export const FINAL_TIER = TIERS.length - 1; // index du GOMYSSAH
 export const DROP_TIER = 0;                 // palier lâché dans le tube
 
+// Rayon d'arène en fonction du nombre de joueurs : 1v1 -> 13, 2v2 -> 18.4.
+// L'aire doit croître avec le nombre de Gomies pour que les fusions
+// restent possibles.
+export function arenaRadius(nbPlayers) {
+  const n = Math.max(2, nbPlayers);
+  return CFG.arena.baseRadius * Math.sqrt(n / 2);
+}
+
 export const CFG = {
+  // ---- gabarit physique ----
+  gomie: {
+    hitR: 0.42,             // rayon de collision = TIERS.r * hitR
+  },
   match: {
     duration: 180,          // secondes
     respawnAtSameTime: true,// les deux joueurs lâchent ensemble au GO
     fallsPerPlayer: 8,      // lâchers MÁX par joueur, ensuite 100 % arène
+    players: 2,             // nombre de joueurs du match (pilote le rayon d'arène)
   },
   tube: {
-    radius: 5.7,
+    radius: 9.0,            // élargi (5.7 avant) : place pour 2 Gomies + plateformes
     top: 300,               // y du haut du tube
     exit: 70,               // y de la sortie du tube (le reste = air libre pour viser)
     obstacleMinY: 88,       // plus bas obstacle
-    obstacleStep: [11, 15]  // espacement min/max entre obstacles
+    obstacleStep: [18, 22], // désencombré : ~10-12 rangées lisibles
+    platformStep: [20, 30], // espacement des plateformes PRATICABLES
+    spawnPadR: 2.2,         // demi-largeur du disque de spawn (collider)
+    spawnPadDrop: 1.35      // le Gomie tombe de cette hauteur sur le disque
   },
   arena: {
-    radius: 20,
-    capPerPlayer: 18,       // max Gomies par joueur dans l'arène
+    // ARÈNE DYNAMIQUE : le rayon dépend du nombre de joueurs (voir
+    // arenaRadius ci-dessous). Valeur courante = celle du match en cours.
+    baseRadius: 13,
+    radius: 13,
+    capPerPlayer: 12,       // max Gomies par joueur (18 rendait l'arène bouchée)
+    bowlFlatFrac: 0.55,     // rayon du fond plat = radius * cette fraction
+    bowlDepth: 2.6,         // hauteur de la remontée des bords
+    bowlPull: 5.0,          // rappel vers le centre dans la pente (u/s²)
   },
   fall: {
     maxSpeed: 27,           // vitesse de chute de croisière
@@ -77,15 +103,27 @@ export const CFG = {
     startDelay: 1.7,        // délai après atterrissage avant nouvelle chute
     deadDelay: 2.6,         // délai après Gomie écrasé
     minGapWall: 0.15,
-    // ---- culbutes (orientation 100 % PHYSIQUE) ----
-    spinMin: 2.2,           // rad/s — vitesse angulaire aléatoire au spawn
-    spinMax: 6.5,
-    angularDamping: 0.06,   // presque libre : il tourne pendant toute la chute
-    hitSpin: 9.0,           // couple de rotation ajouté à chaque choc
+    // ---- orientation : DEBOUT, réaliste (type personnage GTA6) ----
+    // Le Gomie tombe debout. Il ne tourne sur lui-même QUE sur un choc :
+    // aucune rotation aléatoire au spawn, retour vertical amorti, vitesse
+    // angulaire plafonnée pour ne jamais partir en toupie.
+    upright: 7.5,           // couple de redressement (retour debout)
+    angularDamping: 2.4,    // amortissement angulaire de croisière
+    hitSpin: 3.2,           // couple de rotation ajouté par un choc
+    maxSpin: 9.0,           // rad/s — plafond absolu de vitesse angulaire
+    // ---- marche sur les plateformes (il avance seul, saute seul) ----
+    walkSpeed: 3.4,         // vitesse de marche sur une plateforme
+    jumpVy: 11.5,           // impulsion de saut (auto ou joueur)
+    jumpCooldown: 0.5,
+    jumpCharge: 0.25,       // maintien max avant un saut plus long
     impactSquash: 0.075,    // squash ∝ vitesse d'impact
     landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
   },
   merge: {
+    contactMerge: false,   // le CONTACT ne fusionne plus (swipe du joueur)
+    fuseInAir: true,       // collision des 2 Gomies en chute = fusion immédiate
+    autoAfter: 8.0,        // filet : une paire collée ce temps fusionne seule
+    suckDuration: 0.30,    // animation : les parents s'aspirent
     contactFactor: 0.92,   // fusion si dist < (r1+r2)*factor
     immunity: 0.55,         // seconde d'immunité après naissance
     popVy: 7,
@@ -100,7 +138,7 @@ export const CFG = {
   },
   wander: {
     speed: 1.1,             // vitesse d'errance de base
-    groupPull: 1.9,         // attraction entre même palier même propriétaire
+    groupPull: 3.4,         // attraction même palier même propriétaire (regroupement visible)
     magnetPull: 12,         // attraction pendant le sort Aimant
     jitter: 0.9,
     upright: 5.5,           // rappel de redressement au sol (arène)

@@ -47,6 +47,8 @@ export class Tube {
     this._t = 0;
     this._build();
     this._generateObstacles();
+    this._makeWalkPlatforms();
+    this._buildSpawnPad();
     this._finalizeMerge();
   }
 
@@ -223,18 +225,19 @@ export class Tube {
     return cluster;
   }
 
-  // ring de corail : 4 ou 5 clusters laissant UN gap à viser
+  // ring de corail à DEUX gaps opposés : on CHOISIT un chemin au lieu de
+  // viser un trou unique (viser 60° en chute libre était le pire contrôle).
   _makeCoralRow(y, rng, organic) {
     const gapAngle = rng.angle();
-    const n = organic ? rng.int(2, 3) : rng.int(4, 5);
-    const step = (Math.PI * 2) / (n + 1);
+    const n = organic ? rng.int(2, 3) : rng.int(3, 4);
+    const total = Math.PI * 2;
     for (let i = 0; i < n; i++) {
-      const a = gapAngle + (i + 1) * step;
+      // demie-anneau : on laisse libres [gapAngle ± w] et l'opposé
+      const a = gapAngle + 0.95 + (i + 0.5) * ((total - 1.9) / n);
       const yy = organic ? y + rng.range(-3.2, 3.2) : y;
-      // branches généreuses : elles mordent vers le centre (référence)
-      this._placeCoral(a, yy, rng, organic ? rng.range(1.0, 1.3) : rng.range(1.12, 1.38));
+      this._placeCoral(a, yy, rng, organic ? rng.range(1.15, 1.45) : rng.range(1.25, 1.5));
     }
-    this.obstacles.push({ kind: 'arc', y, gapAngle });
+    this.obstacles.push({ kind: 'arc', y, gapAngle, gap2: gapAngle + Math.PI });
   }
 
   // bras rotatif organique : collider cuboid KINEMATIC, visuel = 2 branches
@@ -350,11 +353,11 @@ export class Tube {
       angles.push(a);
       const tilt = rng.range(0.32, 0.5);
       const yaw = yawFor(a);
-      const px = Math.cos(a) * 2.9, pz = Math.sin(a) * 2.9;
+      const px = Math.cos(a) * (CFG.tube.radius * 0.45), pz = Math.sin(a) * (CFG.tube.radius * 0.45);
       const quat = eulerYXZ(tilt * rng.sign(), yaw, 0);
       const col = this.phys.staticCuboid(
-        px, y, pz, 2.0, 0.35, 1.5, quat, 'platform',
-        { type: 'obstacle', kind: 'platform', y });
+        px, y, pz, 2.6, 0.35, 1.9, quat, 'platform',
+        { type: 'obstacle', kind: 'platform', y, x: px, z: pz, hx: 2.6, hz: 1.9 });
       this._colliders.push(col);
 
       const rock = this.assets.get('rock');
@@ -370,6 +373,46 @@ export class Tube {
       this._addStaticMesh(cry);
     }
     this.obstacles.push({ kind: 'platform', y, angles });
+  }
+
+  // Plateformes PRATICABLES : surfaces horizontales où le Gomie se pose,
+  // se relève et marche seul vers l'avant (saut auto en fin de plateforme).
+  // Elles ne blessent pas : louper une plateforme = continuer de chuter.
+  _makeWalkPlatforms() {
+    const rng = this.rng;
+    let y = CFG.tube.top - 30;
+    const R = CFG.tube.radius;
+    while (y >= CFG.tube.obstacleMinY + 6) {
+      const a = rng.angle();
+      const d = rng.range(R * 0.30, R * 0.52);
+      const px = Math.cos(a) * d, pz = Math.sin(a) * d;
+      const hx = rng.range(1.9, 2.6), hz = rng.range(1.9, 2.6);
+      this.phys.staticCuboid(px, y, pz, hx, 0.3, hz, null, 'platform',
+        { type: 'obstacle', kind: 'walk', y, x: px, z: pz, hx, hz });
+      const rock = this.assets.get('rock');
+      rock.position.set(px, y, pz);
+      rock.scale.set(hx / 2.0, 0.8, hz / 2.0);
+      this._addStaticMesh(rock);
+      // liseré lumineux : une plateforme praticable se lit de loin
+      const ring = new THREE.Mesh(GEO.ring, glowMat(0x7CF7D0, 0.5));
+      ring.rotation.x = Math.PI / 2;
+      ring.scale.setScalar(Math.max(hx, hz) * 1.02);
+      ring.position.set(px, y + 0.32, pz);
+      ring.raycast = () => {};
+      this.scene.add(ring);
+      this._meshes.push(ring);
+      this.obstacles.push({ kind: 'walk', y, angles: [a] });
+      y -= rng.range(CFG.tube.platformStep[0], CFG.tube.platformStep[1]);
+    }
+  }
+
+  // Disque de spawn SOLIDE : le Gomie apparaît DEBOUT dessus à chaque
+  // lâcher, puis il marche et saute. Avant, le launchpad était décoratif.
+  _buildSpawnPad() {
+    const y = CFG.tube.top + 1.2;
+    const r = CFG.tube.spawnPadR;
+    this.phys.staticCuboid(0, y, 0, r, 0.25, r, null, 'platform',
+      { type: 'obstacle', kind: 'spawnpad', y, x: 0, z: 0, hx: r, hz: r });
   }
 
   // prochain obstacle sous l'altitude y (pour l'IA)

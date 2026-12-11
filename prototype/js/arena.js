@@ -117,7 +117,8 @@ export class Arena {
     this._t = 0;
 
     // ---- sol de l'arène (sable chaud) ----
-    const floorGeo = new THREE.CircleGeometry(R, 72);
+    const Rf = R * CFG.arena.bowlFlatFrac;   // fond plat de la cuvette
+    const floorGeo = new THREE.CircleGeometry(Rf, 72);
     this._geos.push(floorGeo);
     this.floorMesh = new THREE.Mesh(floorGeo, new THREE.MeshToonMaterial({
       map: makeFloorTexture(), gradientMap,
@@ -126,6 +127,21 @@ export class Arena {
     this.floorMesh.receiveShadow = true;
     this.floorMesh.raycast = () => {};
     scene.add(this.floorMesh);
+
+    // ---- CUVETTE : remontée des bords autour du fond plat ----
+    // Rapier 0.14 n'expose pas de collider conique simple : la pente est
+    // VISUELLE (cône) et son effet est une force de rappel vers le centre
+    // dans arenaSim (CFG.arena.bowlPull). Les parois du haut bloquent.
+    const bowlGeo = new THREE.CylinderGeometry(R, Rf, CFG.arena.bowlDepth, 72, 1, true);
+    this._geos.push(bowlGeo);
+    const bowlMat = new THREE.MeshToonMaterial({
+      map: makeFloorTexture(), gradientMap, side: THREE.DoubleSide,
+    });
+    this.bowlMesh = new THREE.Mesh(bowlGeo, bowlMat);
+    this.bowlMesh.position.y = CFG.arena.bowlDepth / 2;
+    this.bowlMesh.receiveShadow = true;
+    this.bowlMesh.raycast = () => {};
+    scene.add(this.bowlMesh);
 
     // ---- rempart : 18 segments GLB (arc + créneau + herbe) ----
     const SEG = 18;
