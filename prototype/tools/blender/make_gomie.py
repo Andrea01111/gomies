@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================
-# GOMIES — make_gomie.py (v0.2) : gomie.glb + accessoires.
+# GOMIES — make_gomie.py (v0.4) : gomie.glb + accessoires.
 #
 # Usage (Blender headless, voir README.md) :
 #   /Volumes/Blender/Blender.app/Contents/MacOS/Blender -b \
@@ -267,98 +267,175 @@ def export(filename, objs):
 
 
 # ---------------- 1) gomie.glb ----------------
-# Dimensions de référence mesurées sur Images/Personnage/image.jpeg :
-#   corps : pilule MONO-VOLUME, hauteur 2.0 (y ∈ [-1, +1]) pour une
-#           demi-largeur de 0.405 → ratio hauteur/largeur ≈ 2.5
-#   yeux  : r 0.12 à ±0.25, tiers supérieur, écartés d'environ un
-#           diamètre d'œil, bombés (le centre dépasse la surface)
-#   bouche: ouverture 0.44 x 0.30 juste sous les yeux + LANGUE rose
-#   bras  : capsules r 0.075 sorties LATÉRALEMENT à mi-corps, pointe
-#           à ±0.70 (≈ 1.7 × la largeur du corps)
-#   pieds : 2 ergots r 0.13 à ±0.20 séparés par une fente en V
-BODY_R = 0.405
+# v0.4 — dimensions mesurées sur Images/Personnage/image.jpeg (gummy
+# turquoise, 800 px de haut pieds compris → 1 px = 0.0025 u) :
+#   corps : « pilule-bloc » à flancs presque droits, demi-largeur 0.40,
+#           dôme de tête rond (rayon ≈ demi-largeur), dessous PLAT et
+#           large à y = -0.76 (les jambes en sortent) → plus de pointe
+#   jambes: 2 boudins courts r 0.13 à ±0.19, de la hanche (-0.66) au
+#           sol (-1.00), séparés par un creux
+#   bras  : gros boudins r 0.10 sortis latéralement à mi-corps, bout
+#           arrondi un peu renflé, légèrement tombants
+#   yeux  : GROS (r 0.10), HAUTS (y 0.56), rapprochés (±0.155),
+#           bombés, grosse pupille sombre + reflet
+#   bouche: large sourire ouvert en « D » (0.35 × 0.16) sous les yeux,
+#           intérieur bleu nuit + langue (teintée au runtime)
+BODY_R = 0.40
+BODY_ZS = 0.92            # section légèrement ovale (profondeur)
 
-BODY_PROFILE = [   # (rayon, z) du pôle bas au pôle haut
-    (0.000, -1.000),
-    (0.100, -0.985),
-    (0.190, -0.945),
-    (0.270, -0.870),
-    (0.330, -0.760),
-    (0.370, -0.620),
-    (0.395, -0.440),
-    (0.405, -0.220),
-    (0.405, 0.000),
-    (0.400, 0.220),
-    (0.390, 0.400),
-    (0.368, 0.560),
-    (0.330, 0.700),
-    (0.275, 0.820),
-    (0.195, 0.920),
-    (0.100, 0.985),
+BODY_PROFILE = [   # (rayon, z) du dessous (plat) au sommet
+    (0.000, -0.760),
+    (0.167, -0.760),
+    (0.274, -0.751),
+    (0.337, -0.726),
+    (0.377, -0.684),
+    (0.395, -0.625),
+    (0.402, -0.530),
+    (0.400, -0.250),
+    (0.392, 0.050),
+    (0.383, 0.300),
+    (0.372, 0.480),
+    (0.357, 0.610),
+    (0.331, 0.725),
+    (0.291, 0.825),
+    (0.232, 0.906),
+    (0.153, 0.962),
+    (0.074, 0.992),
     (0.000, 1.000),
 ]
 
 
+def surf_z(x, y):
+    """profondeur (z) de la surface du corps en (x, y), face avant."""
+    pts = BODY_PROFILE
+    r = pts[-1][0]
+    for (r0, y0), (r1, y1) in zip(pts, pts[1:]):
+        if y0 <= y <= y1:
+            t = (y - y0) / max(1e-6, (y1 - y0))
+            r = r0 + (r1 - r0) * t
+            break
+    return math.sqrt(max(0.0, r * r - x * x)) * BODY_ZS
+
+
+def make_mesh(name, verts, faces):
+    mesh = bpy.data.meshes.new(name)
+    ob = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(ob)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    return ob
+
+
+# Bouche « D » : demi-ellipsoïde dont le haut est presque plat
+# (sourire), le bas bien rond. Construite pour que l'échelle
+# d'objet (SX, SY) soit celle qu'anime js/gomie.js (0.14 × 0.13) :
+# les sommets portent la forme, l'échelle anime l'ouverture.
+MOUTH_SX, MOUTH_SY, MOUTH_SZ = 0.14, 0.13, 0.10
+
+
+def make_mouth(name, half_w, top, bottom, depth, segs=28, rings=14):
+    verts, faces = [], []
+    for i in range(rings + 1):
+        v = math.pi * i / rings            # 0 = haut, pi = bas
+        cy = math.cos(v)
+        sy = math.sin(v)
+        for j in range(segs):
+            u = 2 * math.pi * j / segs
+            x = half_w * sy * math.cos(u)
+            zf = depth * sy * math.sin(u)
+            y = top * cy if cy > 0 else bottom * cy   # haut aplati / bas rond
+            verts.append((x / MOUTH_SX, y / MOUTH_SY, zf / MOUTH_SZ))
+    for i in range(rings):
+        for j in range(segs):
+            a = i * segs + j
+            b = i * segs + (j + 1) % segs
+            faces.append((a, a + segs, b + segs, b))
+    ob = make_mesh(name, verts, faces)
+    ob.scale = (MOUTH_SX, MOUTH_SY, MOUTH_SZ)
+    recalc_normals(ob)
+    return ob
+
+
 def build_gomie():
     clear_scene()
-    m_body = mat('GomieBody', '#FFFFFF', roughness=0.16, transmission=0.45, ior=1.36)
-    m_eye = mat('Eye', '#FFFFFF', roughness=0.05)
-    m_pupil = mat('Pupil', '#2A1C3E', roughness=0.28)
+    m_body = mat('GomieBody', '#FFFFFF', roughness=0.12, transmission=0.55, ior=1.36)
+    m_eye = mat('Eye', '#F4FBFF', roughness=0.05)
+    m_pupil = mat('Pupil', '#141B2E', roughness=0.2)
     m_glint = mat('Glint', '#FFFFFF', roughness=0.0)
-    m_mouth = mat('MouthIn', '#2A1C3E', roughness=0.65)
-    m_tongue = mat('Tongue', '#FF8FA8', roughness=0.35)
-    m_limb = mat('Limb', '#FFFFFF', roughness=0.3)
+    m_mouth = mat('MouthIn', '#123346', roughness=0.6)
+    m_tongue = mat('Tongue', '#9FE6F0', roughness=0.35)
+    m_limb = mat('Limb', '#FFFFFF', roughness=0.2)
 
     objs = []
 
-    # ---- corps : surface de révolution (une seule mesh) ----
-    body = make_revolve('Body', BODY_PROFILE, radial=34)
+    # ---- corps : surface de révolution, dessous plat ----
+    body = make_revolve('Body', BODY_PROFILE, radial=40)
     body.rotation_euler = RXn
+    body.scale = (1.0, BODY_ZS, 1.0)       # (axe local Y → profondeur après RXn)
     assign(body, m_body)
     shade_smooth(body)
     objs.append(body)
 
-    # ---- gros yeux blancs BOMBÉS + pupille + reflet ----
-    EYE_R, EYE_X, EYE_Y, EYE_Z = 0.122, 0.252, 0.350, 0.330
+    # ---- gros yeux bombés + pupille + reflet ----
+    # js/assets.js fusionne yeux + reflets en un mesh « Eyes » dont
+    # scale.y = 1.12 (autour de l'origine du modèle, anime le clignement) :
+    # on les place à EYE_Y / 1.12 pour qu'ils tombent pile sur EYE_Y.
+    EYE_R, EYE_X, EYE_Y = 0.100, 0.150, 0.560
+    EK = 1.0 / 1.12
     for sx in (-1, 1):
         s = 'L' if sx < 0 else 'R'
-        objs.append(add_sphere('Eye' + s, EYE_R, (EYE_X * sx, EYE_Y, EYE_Z),
-                               scale=(1.0, 1.0, 0.90), m=m_eye, segs=24, rings=18))
-        objs.append(add_sphere('Pupil' + s, 0.062, (EYE_X * sx, EYE_Y, EYE_Z + 0.070),
-                               scale=(1.0, 1.0, 0.60), m=m_pupil, segs=18, rings=14))
-        objs.append(add_sphere('Glint' + s, 0.026,
-                               (EYE_X * sx + 0.030 * sx, EYE_Y + 0.038, EYE_Z + 0.098),
+        ez = surf_z(EYE_X, EYE_Y) - 0.030       # à moitié enfoncé : bombé
+        objs.append(add_sphere('Eye' + s, EYE_R, (EYE_X * sx, EYE_Y * EK, ez),
+                               scale=(1.0, 1.0, 0.92), m=m_eye, segs=28, rings=20))
+        objs.append(add_sphere('Pupil' + s, 0.060, (EYE_X * sx, EYE_Y, ez + 0.068),
+                               scale=(1.0, 1.0, 0.55), m=m_pupil, segs=20, rings=14))
+        objs.append(add_sphere('Glint' + s, 0.021,
+                               (EYE_X * sx + 0.026, (EYE_Y + 0.032) * EK, ez + 0.098),
                                m=m_glint, segs=10, rings=8))
 
-    # ---- GRANDE bouche ouverte + langue rose ----
-    objs.append(add_sphere('MouthIn', 1.0, (0, 0.055, 0.348),
-                           scale=(0.205, 0.135, 0.105), m=m_mouth, segs=24, rings=16))
-    objs.append(add_sphere('Tongue', 1.0, (0, -0.012, 0.400),
-                           scale=(0.105, 0.048, 0.055), m=m_tongue, segs=18, rings=12))
+    # ---- large sourire ouvert (D) + langue ----
+    MY = 0.355
+    mouth = make_mouth('MouthIn', half_w=0.168, top=0.032, bottom=0.140, depth=0.072)
+    mouth.location = (0, MY, surf_z(0, MY) - 0.022)
+    assign(mouth, m_mouth)
+    shade_smooth(mouth)
+    objs.append(mouth)
+    objs.append(add_sphere('Tongue', 1.0, (0, MY - 0.100, surf_z(0, MY) + 0.008),
+                           scale=(0.098, 0.042, 0.050), m=m_tongue, segs=20, rings=12))
 
-    # ---- bras COURTS et BOUDINÉS sortis LATÉRALEMENT ----
-    ARM_R, ARM_Y = 0.075, 0.010
-    for sx, rz in ((1, -0.14), (-1, 0.14)):
+    # ---- gros bras boudinés, bout renflé, légèrement tombants ----
+    ARM_Y = -0.010
+    for sx, rz in ((1, -0.16), (-1, 0.16)):
         s = 'L' if sx < 0 else 'R'
-        pivot = add_empty('Arm' + s, (0.375 * sx, ARM_Y, 0), rot=(0, 0, rz))
-        arm = make_capsule('Arm' + s + 'Mesh', ARM_R, 0.185, radial=18, matseg=8)
+        pivot = add_empty('Arm' + s, (0.330 * sx, ARM_Y, 0), rot=(0, 0, rz))
+        arm = make_revolve('Arm' + s + 'Mesh', [
+            (0.000, -0.020), (0.070, -0.012), (0.092, 0.020), (0.098, 0.080),
+            (0.098, 0.170), (0.104, 0.240), (0.108, 0.290), (0.100, 0.335),
+            (0.078, 0.368), (0.042, 0.388), (0.000, 0.394)], radial=22)
         arm.rotation_euler = (0, sx * math.pi / 2, 0)   # +Z local → ±X
         assign(arm, m_limb)
         shade_smooth(arm)
         arm.parent = pivot
-        arm.location = (0.155 * sx, 0.0, 0.0)
+        arm.location = (0.0, 0.0, 0.0)
         objs.append(pivot)
         objs.append(arm)
 
-    # ---- 2 pieds ergotés, séparés par une fente en V ----
+    # ---- 2 jambes boudinées (pivot à la hanche → balancier) ----
+    HIP_Y = -0.660
     for sx in (-1, 1):
         s = 'L' if sx < 0 else 'R'
-        pivot = add_empty('Foot' + s, (0.200 * sx, -0.960, 0.015))
-        foot = add_sphere('Foot' + s + 'Mesh', 0.130, (0, 0, 0), m=m_limb, segs=18, rings=14)
-        foot.scale = (1.0, 0.86, 1.10)
-        foot.parent = pivot
+        pivot = add_empty('Foot' + s, (0.192 * sx, HIP_Y, 0.0))
+        leg = make_revolve('Foot' + s + 'Mesh', [
+            (0.000, -0.340), (0.080, -0.334), (0.125, -0.314), (0.146, -0.282),
+            (0.152, -0.235), (0.152, -0.120), (0.150, 0.000), (0.138, 0.060),
+            (0.000, 0.085)], radial=22)
+        leg.rotation_euler = RXn
+        leg.scale = (1.0, 0.95, 1.0)
+        assign(leg, m_limb)
+        shade_smooth(leg)
+        leg.parent = pivot
         objs.append(pivot)
-        objs.append(foot)
+        objs.append(leg)
 
     export('gomie.glb', objs)
 
@@ -390,9 +467,9 @@ def build_glasses():
     clear_scene()
     m_ink = mat('Ink', '#2B2140', roughness=0.25)
     objs = [
-        add_cube('GlassL', 1.0, (-0.250, 0.350, 0.430), scale=(0.245, 0.220, 0.075), m=m_ink),
-        add_cube('GlassR', 1.0, (0.250, 0.350, 0.430), scale=(0.245, 0.220, 0.075), m=m_ink),
-        add_cube('GlassBridge', 1.0, (0, 0.350, 0.430), scale=(0.075, 0.045, 0.045), m=m_ink),
+        add_cube('GlassL', 1.0, (-0.160, 0.560, 0.445), scale=(0.215, 0.195, 0.070), m=m_ink),
+        add_cube('GlassR', 1.0, (0.160, 0.560, 0.445), scale=(0.215, 0.195, 0.070), m=m_ink),
+        add_cube('GlassBridge', 1.0, (0, 0.575, 0.445), scale=(0.060, 0.040, 0.040), m=m_ink),
     ]
     export('glasses.glb', objs)
 

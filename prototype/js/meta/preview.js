@@ -58,6 +58,7 @@ export class GomiePreview {
     const g = new Gomie(this.scene, 'you', 0, this.assets, { candy: color });
     g.ownerRing.visible = false;
     g.hpRing.visible = false;
+    g.shell.visible = false;               // vitrine : sans le contour d'équipe
     if (acc) { g.accessory = this.assets.get(acc); g.squash.add(g.accessory); }
     g.root.position.y = -0.05;
     this.gomie = g;

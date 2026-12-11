@@ -79,6 +79,7 @@ export const GEMS_PER_10MIN = 1;
 
 // Cosmétiques (collection) : couleurs du Gomie + accessoires GLB.
 export const SKINS = [
+  { id: 'c-gelee',     kind: 'color', name: 'Gelée turquoise', hex: 0x2596A4, price: 0,   currency: 'gold' },
   { id: 'c-bleu',      kind: 'color', name: 'Bleu bonbon',     hex: 0x2FA8FF, price: 0,   currency: 'gold' },
   { id: 'c-rose',      kind: 'color', name: 'Rose fraise',     hex: 0xFF5FA8, price: 0,   currency: 'gold' },
   { id: 'c-jaune',     kind: 'color', name: 'Jaune citron',    hex: 0xFFD400, price: 300, currency: 'gold' },
@@ -114,4 +115,4 @@ export const SHOP = {
   ],
 };
 
-export const STARTER = { gold: 200, gems: 100, cardLevel: 1, colorSkin: 'c-bleu', accSkin: 'a-none' };
+export const STARTER = { gold: 200, gems: 100, cardLevel: 1, colorSkin: 'c-gelee', accSkin: 'a-none' };
