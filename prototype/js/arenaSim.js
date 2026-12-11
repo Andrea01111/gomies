@@ -29,6 +29,7 @@ export class ArenaSim {
     this.time = 0;
     this.magnetT = { you: 0, ai: 0 };
     this.drag = null;
+    this._ghosts = [];
     this.pads = [];       // { x, z, r, color } — rempli par main (js/arena.js)
     this.barriers = [];   // { x, z, r }
 
@@ -136,7 +137,11 @@ export class ArenaSim {
   }
 
   // ---------- fusion ----------
-  _tryMerges() {
+  // RÈGLE (game owner) : le CONTACT ne fusionne plus. Les Gomies
+  // identiques se regroupent tout seuls, et c'est le JOUEUR qui fusionne
+  // (swipe qui relie deux jumeaux, voir requestMerge). Filet de sécurité :
+  // une paire restée collée anormalement longtemps fusionne seule.
+  _tryMerges(dt = 0) {
     const list = this.gomies;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
@@ -151,18 +156,42 @@ export class ArenaSim {
         const dx = a.body.pos.x - b.body.pos.x;
         const dz = a.body.pos.z - b.body.pos.z;
         const dy = a.body.pos.y - b.body.pos.y;
-        const contact = a.r + b.r;
+        // rayon PHYSIQUE (g.r est le gabarit visuel depuis CFG.gomie.hitR)
+        const ra = a.body.r || a.r, rb = b.body.r || b.r;
+        const contact = ra + rb;
         // 1) chevauchement franc (impacts, empilements)
         const distW2 = dx * dx + dz * dz + dy * dy * 0.35;
         const strict = contact * CFG.merge.contactFactor;
         // 2) contact physique réel (paires rassemblées au sol)
         const distH = Math.hypot(dx, dz);
-        const touching = distH < contact * 1.02 && Math.abs(dy) < Math.min(a.r, b.r) * 0.9;
-        if (distW2 > strict * strict && !touching) continue;
-        this._merge(a, b);
-        break; // a est mort, passe au suivant
+        const touching = distH < contact * 1.02 && Math.abs(dy) < Math.min(ra, rb) * 0.9;
+        if (distW2 > strict * strict && !touching) {
+          if (a._nearWith === b.id) { a._nearWith = null; a._nearT = 0; }
+          continue;
+        }
+        if (CFG.merge.contactMerge) {
+          this._merge(a, b);
+          break; // a est mort, passe au suivant
+        }
+        if (a._nearWith === b.id) a._nearT = (a._nearT || 0) + dt;
+        else { a._nearWith = b.id; a._nearT = 0; }
+        if (a._nearT > CFG.merge.autoAfter) {
+          this._merge(a, b);
+          break;
+        }
       }
     }
+  }
+
+  // Fusion DEMANDÉE (swipe qui relie deux jumeaux). Le contact seul ne
+  // fusionne plus : voir _tryMerges.
+  requestMerge(a, b) {
+    if (!a || !b || a === b || a.dead || b.dead) return false;
+    if (a.owner !== b.owner || a.tier !== b.tier) return false;
+    if (a.tier >= FINAL_TIER) return false;
+    if (a.mergeImmunity > 0 || b.mergeImmunity > 0) return false;
+    this._merge(a, b);
+    return true;
   }
 
   _merge(a, b) {
@@ -180,11 +209,14 @@ export class ArenaSim {
     this.bus.fx.shake.add(0.22 + newTier * 0.13);
     this.bus.sfx.plip(newTier);
 
-    this._remove(a);
-    this._remove(b);
+    // ANIMATION : les deux parents se compriment et s'aspirent vers le
+    // point de fusion (fantômes, 0.3 s) au lieu de disparaître d'un coup.
+    this._collapse(a, mx, my, mz);
+    this._collapse(b, mx, my, mz);
 
     const g = this.spawn(a.owner, newTier, { x: mx, y: TIERS[newTier].r + 0.1, z: mz }, CFG.merge.popVy, candy);
-    g.view.stretch(0.35);
+    g.view.stretch(0.5);
+    g.view.wobble(0.9);
     this.bus.onMerge(a.owner, newTier, { x: mx, y: my, z: mz });
 
     // ---- FUSION BONUS (aléatoire, paliers élevés) ----
@@ -201,6 +233,34 @@ export class ArenaSim {
       }
       this.bus.fx.rings.pulse({ x: mx, y: 0.1, z: mz }, 0xFFE066, TIERS[newTier].r * 4.2, 0.7);
       this.bus.onBonus?.(a.owner, kind, { x: mx, y: my, z: mz });
+    }
+  }
+
+  // parent aspiré vers le point de fusion : se comprime en 0.3 s
+  _collapse(g, mx, my, mz) {
+    g.dead = true;
+    g.body.remove();
+    this._ghosts.push({ view: g.view, r: g.r, t: 0, dur: CFG.merge.suckDuration, x: mx, y: my, z: mz });
+  }
+
+  _updateGhosts(dt) {
+    for (let i = this._ghosts.length - 1; i >= 0; i--) {
+      const gh = this._ghosts[i];
+      gh.t += dt;
+      const k = Math.min(1, gh.t / gh.dur);
+      const v = gh.view;
+      if (v && v.root) {
+        const f = Math.min(1, 14 * dt);
+        v.root.position.x += (gh.x - v.root.position.x) * f;
+        v.root.position.y += (gh.y - v.root.position.y) * f;
+        v.root.position.z += (gh.z - v.root.position.z) * f;
+        const sq = 1 - k * 0.85;
+        v.squash.scale.set(gh.r * sq, gh.r * sq * (1 + k * 0.5), gh.r * sq);
+      }
+      if (k >= 1) {
+        if (v) v.dispose();
+        this._ghosts.splice(i, 1);
+      }
     }
   }
 
@@ -524,6 +584,15 @@ export class ArenaSim {
           az += ((near.body.pos.z - p.z) / d) * pull;
         }
 
+        // ---- CUVETTE : dans la pente, rappel doux vers le centre ----
+        const flat = CFG.arena.radius * CFG.arena.bowlFlatFrac;
+        const rd = Math.hypot(p.x, p.z);
+        if (rd > flat && rd > 0.001) {
+          const k = Math.min(1, (rd - flat) / Math.max(0.001, CFG.arena.radius - flat));
+          ax -= (p.x / rd) * CFG.arena.bowlPull * (0.35 + k);
+          az -= (p.z / rd) * CFG.arena.bowlPull * (0.35 + k);
+        }
+
         // au sol et à basse vitesse on pilote doucement la vélocité
         const grounded = p.y <= g.r + 0.12;
         const hs0 = Math.hypot(v.x, v.z);
@@ -608,7 +677,8 @@ export class ArenaSim {
     // drag annulé si le gomie meurt/fusionne
     if (this.drag && this.drag.g.dead) this.drag = null;
 
-    this._tryMerges();
+    this._tryMerges(dt);
+    this._updateGhosts(dt);
     this._towers(dt);
     this._updateProjectiles(dt);
 

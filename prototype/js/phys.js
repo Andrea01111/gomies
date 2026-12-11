@@ -152,7 +152,9 @@ export class Phys {
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
       cols.push(this.world.createCollider(cd, rb));
     }
-    return this._register(rb, cols, true);
+    const body = this._register(rb, cols, true);
+    body.r = r;             // rayon PHYSIQUE (le gabarit visuel est TIERS[tier].r)
+    return body;
   }
 
   _register(rb, cols, dynamic) {

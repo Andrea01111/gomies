@@ -107,6 +107,7 @@ export class FallDriver {
     this._stuckN = 0;
     this._plat = null;
     this.jumpCd = 0;
+    this._fused = false;
     this._plat = null;
     this._walkDir = { x: 1, z: 0 };
     this.jumpCd = 0;
@@ -180,10 +181,12 @@ export class FallDriver {
       return;
     }
     if (tag.type === 'fall') {
-      // les deux Gomies qui tombent se percutent : fun, zéro dégât
+      // PERFECT EN CHUTE : les deux Gomies qui tombent se percutent ->
+      // ils FUSIONNENT immédiatement (plus de simple rebond).
       this.sfx.boing(0.9);
       this.view && this.view.squashKick(0.45);
       this._flip(normal, f * 0.6);
+      if (CFG.merge.fuseInAir) this._fuseWith(this.other, this.body.pos);
       return;
     }
     if (tag.type === 'obstacle' &&
@@ -262,6 +265,47 @@ export class FallDriver {
     }
     this.view && this.view.stretch(0.5);
     this.sfx.boing(0.4);
+  }
+
+  // Fusion EN CHUTE : les deux Gomies qui se percutent deviennent un seul
+  // Gomie au palier +1. Il appartient à celui qui a initié le contact ;
+  // l'autre joueur perd son lâcher. À trancher avec le game owner si la
+  // règle doit être inversée (voir la PR).
+  _fuseWith(other, pos) {
+    if (!other || this._fused || other._fused) return;
+    if (this.state !== 'falling' || other.state !== 'falling') return;
+    this._fused = true;
+    other._fused = true;
+    const at = { x: pos.x, y: 6, z: pos.z };
+    this.fx.goo.burst(at, this.view ? this.view.candy : COLORS.gold, { n: 18, power: 8, up: 7, size: 0.14 });
+    this.fx.rings.pulse(at, COLORS.gold, 4.2, 0.6);
+    this.fx.shake.add(0.35);
+    this.sfx.plip(DROP_TIER + 1);
+    this.arena.spawn(this.owner, DROP_TIER + 1, at, CFG.merge.popVy, this.view ? this.view.candy : undefined);
+    this.bus.onEvent('fuse', { owner: this.owner, other: other.owner });
+    other._endFall();
+    this._endFall();
+  }
+
+  // sortie de chute sans atterrissage (fusion en vol)
+  _endFall() {
+    const b = this.body;
+    if (b) {
+      b.onHit = null;
+      b.tag = null;
+      b.remove();
+    }
+    if (this.view) {
+      this.view.dispose();
+      this.view = null;
+    }
+    this.body = null;
+    this.state = 'cooldown';
+    this.timer = CFG.fall.startDelay;
+    if (this.owner === 'you') {
+      this.sfx.setWind(0);
+      if (this.marker) this.marker.hide();
+    }
   }
 
   // Saut : déclenché par le joueur (tap) ou automatiquement en fin de

@@ -48,6 +48,14 @@ export const TIERS = [
 export const FINAL_TIER = TIERS.length - 1; // index du GOMYSSAH
 export const DROP_TIER = 0;                 // palier lâché dans le tube
 
+// Rayon d'arène en fonction du nombre de joueurs : 1v1 -> 13, 2v2 -> 18.4.
+// L'aire doit croître avec le nombre de Gomies pour que les fusions
+// restent possibles.
+export function arenaRadius(nbPlayers) {
+  const n = Math.max(2, nbPlayers);
+  return CFG.arena.baseRadius * Math.sqrt(n / 2);
+}
+
 export const CFG = {
   // ---- gabarit physique ----
   gomie: {
@@ -57,6 +65,7 @@ export const CFG = {
     duration: 180,          // secondes
     respawnAtSameTime: true,// les deux joueurs lâchent ensemble au GO
     fallsPerPlayer: 8,      // lâchers MÁX par joueur, ensuite 100 % arène
+    players: 2,             // nombre de joueurs du match (pilote le rayon d'arène)
   },
   tube: {
     radius: 9.0,            // élargi (5.7 avant) : place pour 2 Gomies + plateformes
@@ -69,8 +78,14 @@ export const CFG = {
     spawnPadDrop: 1.35      // le Gomie tombe de cette hauteur sur le disque
   },
   arena: {
-    radius: 20,
-    capPerPlayer: 18,       // max Gomies par joueur dans l'arène
+    // ARÈNE DYNAMIQUE : le rayon dépend du nombre de joueurs (voir
+    // arenaRadius ci-dessous). Valeur courante = celle du match en cours.
+    baseRadius: 13,
+    radius: 13,
+    capPerPlayer: 12,       // max Gomies par joueur (18 rendait l'arène bouchée)
+    bowlFlatFrac: 0.55,     // rayon du fond plat = radius * cette fraction
+    bowlDepth: 2.6,         // hauteur de la remontée des bords
+    bowlPull: 5.0,          // rappel vers le centre dans la pente (u/s²)
   },
   fall: {
     maxSpeed: 27,           // vitesse de chute de croisière
@@ -105,6 +120,10 @@ export const CFG = {
     landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
   },
   merge: {
+    contactMerge: false,   // le CONTACT ne fusionne plus (swipe du joueur)
+    fuseInAir: true,       // collision des 2 Gomies en chute = fusion immédiate
+    autoAfter: 8.0,        // filet : une paire collée ce temps fusionne seule
+    suckDuration: 0.30,    // animation : les parents s'aspirent
     contactFactor: 0.92,   // fusion si dist < (r1+r2)*factor
     immunity: 0.55,         // seconde d'immunité après naissance
     popVy: 7,
@@ -119,7 +138,7 @@ export const CFG = {
   },
   wander: {
     speed: 1.1,             // vitesse d'errance de base
-    groupPull: 1.9,         // attraction entre même palier même propriétaire
+    groupPull: 3.4,         // attraction même palier même propriétaire (regroupement visible)
     magnetPull: 12,         // attraction pendant le sort Aimant
     jitter: 0.9,
     upright: 5.5,           // rappel de redressement au sol (arène)

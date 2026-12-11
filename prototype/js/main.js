@@ -5,7 +5,7 @@
 // arène, PiP, machine à états, entrées.
 // ============================================================
 import * as THREE from 'three';
-import { CFG, COLORS, TIERS, FINAL_TIER } from './config.js';
+import { CFG, COLORS, TIERS, FINAL_TIER, arenaRadius } from './config.js';
 import { Sfx, clamp, damp, lerp } from './utils.js';
 import * as V from './visuals.js';
 import { Phys } from './phys.js';
@@ -143,6 +143,9 @@ class App {
     window.addEventListener('keydown', unlock);
 
     // ---------- arène + sim ----------
+    // arène DYNAMIQUE : le rayon suit le nombre de joueurs (1v1 -> 13).
+    // Doit être fixé AVANT la construction de l'arène, qui le lit.
+    CFG.arena.radius = arenaRadius(CFG.match.players || 2);
     this.arena = new Arena(this.scene, this.phys, assets);
     this.arena.finalize();
     this.sim = new ArenaSim(this.phys, this.scene, this._makeBus());
@@ -156,6 +159,9 @@ class App {
       you: new FallDriver(this.phys, this.scene, 'you', this._driverDeps('you')),
       ai: new FallDriver(this.phys, this.scene, 'ai', this._driverDeps('ai')),
     };
+    // chaque chuteur connaît l'autre : la collision en vol les fusionne
+    this.drivers.you.other = this.drivers.ai;
+    this.drivers.ai.other = this.drivers.you;
     this.brain = new AIBrain(this.drivers.ai, {
       arena: this.sim,
       sfx: this.sfx,
@@ -350,6 +356,16 @@ class App {
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
     this.pointers.delete(e.pointerId);
+    if (p.mode === 'drag-main' || p.mode === 'drag-pip') {
+      // SWIPE QUI RELIE DEUX JUMEAUX : relâcher le glisser sur un Gomie
+      // identique du même propriétaire déclenche la FUSION.
+      const { x, y } = this._localXY(e);
+      const cam = p.mode === 'drag-pip' ? this.pipCam : this.cam;
+      const ndc = p.mode === 'drag-pip' ? this._pipNDC(x, y) : this._mainNDC(x, y);
+      const target = this._pickGomie(ndc, cam);
+      const dragged = this.sim.drag ? this.sim.drag.g : null;
+      if (dragged && target && target !== dragged) this.sim.requestMerge(dragged, target);
+    }
     if (p.mode === 'jump') {
       const held = (performance.now() - p.t0) / 1000;
       if (held > 0.6) this.drivers.you.dive();
