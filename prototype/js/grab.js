@@ -104,6 +104,7 @@ export class GrabSystem {
     const c = this.cur;
     if (!c) return;
     this.cur = null;
+    this.lastReason = reason;    // drop | time | lost | reset (auto-test)
     this.cd[c.by] = CFG.grab.cooldown;
     for (const o of ['you', 'ai']) {
       const d = this.d[o];
@@ -153,7 +154,7 @@ export class GrabSystem {
     let nx = b.pos.x - a.pos.x, ny = b.pos.y - a.pos.y, nz = b.pos.z - a.pos.z;
     const dist = Math.hypot(nx, ny, nz) || 1;
     // arrachés l'un de l'autre (éjection, plateforme…) : la prise casse
-    if (dist > G.range * 2.2) { this.release('lost'); return; }
+    if (dist > G.range * 2.2) { this.lastBreak = dist; this.release('lost'); return; }
     nx /= dist; ny /= dist; nz /= dist;
     const corr = clamp((L - dist) * 7, -14, 14);       // ressort de distance
     const av = a.vel, bv = b.vel;

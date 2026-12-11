@@ -192,7 +192,9 @@ export class Gomie {
       });
       const footP = model.getObjectByName('Foot' + side);
       this.limbs.push({
-        pivot: footP, base: { x: 0, z: 0, y: footP.position.y },
+        pivot: footP, base: { x: 0, z: footP.position.z, y: footP.position.y },
+        // pivot à la HANCHE (jambe boudin qui pend) ou au pied (ancien modèle)
+        hip: footP.position.y > -0.8,
         phase: side === 'L' ? Math.PI * 0.5 : Math.PI * 1.5, isArm: false,
       });
     }
@@ -458,15 +460,26 @@ export class Gomie {
         L.pivot.rotation.y = -sx * fwd + po.reach * reachYaw * 0.8;
         L.pivot.rotation.x = 0;
       } else {
-        // pieds : pas posés (avance/recul + levée) ou jambes ballantes en l'air
+        // jambes : pas posés (balancier + levée) ou ballantes en l'air
         const ph = st + (sx < 0 ? Math.PI : 0);
         const g = ground ? gait : 0;
         const lift = Math.max(0, Math.sin(ph)) * (0.05 + g * 0.09);
-        const strideZ = Math.cos(ph) * (0.04 + g * 0.11);
         const dangle = air ? Math.sin(t * 7 + L.phase) * (0.02 + buffet * 0.3 + strug * 0.08) : 0;
-        L.pivot.position.y = L.base.y + (ground ? lift : 0.04 + po.tuck * 0.06);
-        L.pivot.position.z = 0.015 + (ground ? strideZ : -0.05 - po.tuck * 0.12 + dangle);
-        L.pivot.rotation.x = ground ? -Math.cos(ph) * 0.35 * g : 0.4 + po.tuck * 0.5;
+        if (L.hip) {
+          // pivot de hanche : rotation.x balance toute la jambe
+          // (+x = pied vers l'arrière). Foulée : pied avant quand cos(ph) > 0.
+          L.pivot.rotation.x = ground
+            ? -Math.cos(ph) * (0.12 + g * 0.45)
+            : 0.3 + po.tuck * 0.55 + dangle * 4;
+          L.pivot.position.y = L.base.y + (ground ? lift * 0.5 : 0);
+          L.pivot.position.z = L.base.z;
+        } else {
+          // pivot au pied : on déplace le pied lui-même
+          const strideZ = Math.cos(ph) * (0.04 + g * 0.11);
+          L.pivot.position.y = L.base.y + (ground ? lift : 0.04 + po.tuck * 0.06);
+          L.pivot.position.z = L.base.z + (ground ? strideZ : -0.05 - po.tuck * 0.12 + dangle);
+          L.pivot.rotation.x = ground ? -Math.cos(ph) * 0.35 * g : 0.4 + po.tuck * 0.5;
+        }
       }
     }
 

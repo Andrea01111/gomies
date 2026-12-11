@@ -177,7 +177,7 @@ const URL = process.argv[2] || 'http://localhost:8123/';
       if (Y._fused || A._fused) fused = true;
       await wait(50);
     }
-    return { status, ready, started, maxT, maxD, fused, left: !G.cur, label: btn.textContent };
+    return { status, ready, started, maxT, maxD, fused, left: !G.cur, reason: G.lastReason };
   });
   if (grab.skip) res.push(['SKIP', 'prise (pas de double chute)']);
   else {
@@ -185,7 +185,9 @@ const URL = process.argv[2] || 'http://localhost:8123/';
     ok(grab.started, 'appui ✊ = prise');
     ok(grab.left && grab.maxT <= 5.05, `prise relâchée à ≤ 5 s (t max ${grab.maxT.toFixed(2)} s)`);
     ok(!grab.fused, 'pas de fusion pendant la prise');
-    ok(grab.maxD < 4.5, `l'adversaire reste agrippé (distance max ${grab.maxD.toFixed(2)})`);
+    // si une éjection anti-blocage les sépare, la prise doit CASSER
+    ok(grab.maxD < 4.5 || grab.reason === 'lost',
+      `l'adversaire reste agrippé (distance max ${grab.maxD.toFixed(2)}, fin : ${grab.reason})`);
   }
 
   // 8) perf
