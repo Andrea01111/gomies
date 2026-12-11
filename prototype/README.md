@@ -105,6 +105,10 @@ Règle de victoire inchangée : **le premier GOMYSSAH (7e palier) gagne** ; sino
 
 ![Arène v0.4 : gelée et parasites](screenshots/arene-v04-pression.png)
 
+**Décor v0.4 (fidèle à `Images/jeu/Arène.jpeg`, `js/arenaKit.js`)** : fosse en dalles de grès, gradins en terrasses (pierre corail, margelle dorée, 2 niveaux), escalier central vers le château à arcades, pads des gradins avec chevrons holographiques, bumpers et barrières à rayures bonbon, ruisseau avec pont et piliers à cristaux, îles flottantes à cascades en arrière-plan, ciel plus bleu. Caméra d arène recadrée (`CFG.cam.arenaPos`, `arenaLook.z`).
+
+![Arène v0.4 : décor](screenshots/arene-v04-decor.png)
+
 ## Lancer le prototype
 
 ```bash

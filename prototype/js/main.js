@@ -121,7 +121,7 @@ class App {
       count: 9, rMin: 16, rMax: 52, yMin: 40, yMax: 300, sMin: 9, sMax: 18, seed: 11,
     });
     this.cloudsArena = new V.Clouds(this.scene, cloudTex, {
-      count: 5, rMin: 55, rMax: 140, yMin: 18, yMax: 80, sMin: 14, sMax: 26, seed: 29,
+      count: 9, rMin: 50, rMax: 120, yMin: 10, yMax: 48, sMin: 14, sMax: 26, seed: 29,
     });
 
     // ---------- FX ----------
@@ -793,7 +793,7 @@ class App {
       lambda = c.followLerp;
     } else {
       px = 0; py = c.arenaPos.y; pz = c.arenaPos.z;
-      lx = 0; ly = c.arenaLook.y; lz = 0;
+      lx = 0; ly = c.arenaLook.y; lz = c.arenaLook.z || 0;
       lambda = c.posLerp;
     }
     if (this._snapCam) {

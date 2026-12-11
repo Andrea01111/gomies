@@ -251,8 +251,8 @@ export const CFG = {
     fallLook: { y: -2.2, z: 0 },
     aimOff: { y: 10, z: 15.5 },
     aimLook: { y: -13, z: 0 },
-    arenaPos: { y: 26, z: 32 },
-    arenaLook: { y: 1.5, z: 0 },
+    arenaPos: { y: 28, z: 36 },     // v0.4 : cadrage de Arène.jpeg (château + ciel)
+    arenaLook: { y: 3, z: -5 },
     fov: 62,
     followLerp: 6.5,
     posLerp: 3.2,
@@ -273,8 +273,8 @@ export const CFG = {
   render: {
     exposure: 1.22,         // vif, candy (références saturées)
     skyTop: 0x2F8FDD,
-    skyMid: 0x8FD0F5,
-    skyBot: 0xC9E8FA,
+    skyMid: 0x63BDF2,
+    skyBot: 0x86CDF6,
     fog: 0xA9D5F2,
     fogNear: 90,
     fogFar: 620,
