@@ -18,12 +18,13 @@
 // ============================================================
 import * as THREE from 'three';
 import { CFG, COLORS, TIERS, DROP_TIER, FINAL_TIER } from './config.js';
-import { clamp, damp } from './utils.js';
+import { clamp, damp, angleDelta } from './utils.js';
 import { Gomie } from './gomie.js';
 
 const DROP_R = TIERS[DROP_TIER].r * CFG.gomie.hitR;
 const _q = new THREE.Quaternion();
 const _up = new THREE.Vector3();
+const _fw = new THREE.Vector3();
 
 // ---- plateau de départ (voir tube.js _buildDeck) ----
 export const DECK_Y = () => CFG.tube.top + CFG.tube.deckRise;
@@ -74,6 +75,12 @@ export class FallDriver {
     this._trailT = 0;
     this._lastCapAnn = 0;
     this._spinT = 0;
+    // cap (lacet) : piloté par le joueur (js/controls.js) ; l'IA regarde
+    // là où elle va. Hors choc, le corps s'aligne sur ce cap.
+    this.heading = 0;
+    this.autoHeading = owner !== 'you';
+    this._hitT = 0;          // > 0 : rotation libre après un contact
+    this.grabLock = 0;       // > 0 : pas de fusion en vol (prise en cours)
   }
 
   // 'ready' compte comme en chute pour la caméra / le HUD : le Gomie
@@ -221,24 +228,35 @@ export class FallDriver {
     return best;
   }
 
-  // couple de contact : le Gomie se retourne / culbute visiblement
+  // Couple de contact PHYSIQUE : le frottement au point de contact fait
+  // rouler le Gomie autour de n × v_tangentielle (pas de sens aléatoire).
+  // C'est la SEULE source de rotation libre : pendant hitStun, le cap
+  // n'est plus imposé, puis il se redresse et reprend son cap.
   _flip(normal, strength) {
     if (!this.body) return;
     const s = strength * CFG.fall.hitSpin;
-    // axe tangent au contact (perpendiculaire horizontal à la normale)
-    let ax = -normal.z, az = normal.x;
-    const l = Math.hypot(ax, az) || 1;
-    ax /= l; az /= l;
-    const sgn = Math.random() < 0.5 ? -1 : 1;
-    this.body.addAngvel(
-      ax * s * sgn * (0.6 + Math.random() * 0.8),
-      (Math.random() - 0.5) * s * 0.9,
-      az * s * sgn * (0.6 + Math.random() * 0.8)
-    );
+    const v = this.body.vel;
+    let nx = normal.x, ny = normal.y || 0, nz = normal.z;
+    // normale orientée obstacle → Gomie (il allait VERS l'obstacle)
+    if (v.x * nx + v.y * ny + v.z * nz > 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const vn = v.x * nx + v.y * ny + v.z * nz;
+    const tx = v.x - vn * nx, ty = v.y - vn * ny, tz = v.z - vn * nz;
+    let ax = ny * tz - nz * ty, ay = nz * tx - nx * tz, az = nx * ty - ny * tx;
+    let l = Math.hypot(ax, ay, az);
+    let k = 1;
+    if (l < 0.5) {
+      // choc frontal : petite bascule autour de la tangente horizontale
+      ax = -nz; ay = 0; az = nx; l = Math.hypot(ax, az) || 1; k = 0.45;
+    }
+    k *= 0.85 + Math.random() * 0.25;
+    this.body.addAngvel(ax / l * s * k, ay / l * s * k * 0.5, az / l * s * k);
+    this._hitT = CFG.fall.hitStun;
+    this._sinceContact = 0;
   }
 
-  // Redressement amorti + plafond de vitesse angulaire. Le Gomie reste
-  // debout en chute ; seuls les chocs (couple de _flip) le font tourner.
+  // Redressement amorti + cap + plafond de vitesse angulaire. Le Gomie
+  // reste debout et tourné vers son cap ; seuls les chocs (_flip) le
+  // font tourner librement, le temps de hitStun.
   _standUp(dt) {
     const b = this.body;
     if (!b) return;
@@ -246,33 +264,41 @@ export class FallDriver {
     _q.set(q.x, q.y, q.z, q.w);
     _up.set(0, 1, 0).applyQuaternion(_q);
     const aw = b.angvel;
+    const free = this._hitT > 0;
+    const k = clamp(6 * dt, 0, 1);
+    let wx = aw.x, wy = aw.y, wz = aw.z;
     if (_up.y < 0.995) {
       const angle = Math.acos(clamp(_up.y, -1, 1));
       let ax = -_up.z, az = _up.x;
       const al = Math.hypot(ax, az) || 1;
       ax /= al; az /= al;
-      const gain = CFG.fall.upright * angle;
-      const k = clamp(6 * dt, 0, 1);
-      b.setAngvel(
-        aw.x + (ax * gain * 2.2 - aw.x) * k,
-        aw.y * (1 - k),
-        aw.z + (az * gain * 2.2 - aw.z) * k
-      );
+      // pendant la culbute, redressement plus doux (la rotation se voit)
+      const gain = CFG.fall.upright * angle * (free ? 0.3 : 1);
+      const kk = free ? k * 0.35 : k;
+      wx += (ax * gain * 2.2 - wx) * kk;
+      wz += (az * gain * 2.2 - wz) * kk;
+    }
+    if (!free) {
+      // lacet : s'aligne sur le cap (face = +Z local ; cap 0 = face à -Z)
+      _fw.set(0, 0, 1).applyQuaternion(_q);
+      if (Math.hypot(_fw.x, _fw.z) > 0.3) {
+        const err = angleDelta(Math.atan2(_fw.x, _fw.z), this.heading + Math.PI);
+        const want = clamp(err * CFG.fall.yawGain, -CFG.fall.yawMax, CFG.fall.yawMax);
+        wy += (want - wy) * clamp(12 * dt, 0, 1);
+      } else wy *= 1 - k;
     }
     // plafond : jamais de toupie
-    const w2 = b.angvel;
-    const w = Math.hypot(w2.x, w2.y, w2.z);
+    const w = Math.hypot(wx, wy, wz);
     const maxS = CFG.fall.maxSpin;
-    if (w > maxS) {
-      const f = maxS / w;
-      b.setAngvel(w2.x * f, w2.y * f, w2.z * f);
-    }
+    const f = w > maxS ? maxS / w : 1;
+    b.setAngvel(wx * f, wy * f, wz * f);
   }
 
   // ---------- collisions (pendant le step : flags + vélocité) ----------
   _onCollide(tag, impact, normal) {
     if (this.state !== 'falling' || !this.body) return;
     if (!tag) return;
+    this._sinceContact = 0;
     const sq = clamp(impact * CFG.fall.impactSquash, 0.18, 1.7);
     const f = clamp(impact / 14, 0.45, 1.5);
 
@@ -372,9 +398,8 @@ export class FallDriver {
     if (this.body) {
       const v = this.body.vel;
       this.body.setVel(v.x, -CFG.fall.diveSpeed * 0.85, v.z);
-      // bascule vers l'AVANT, contrôlée (plus de vrille aléatoire)
-      const l = Math.hypot(v.x, v.z) || 1;
-      this.body.setAngvel(-(v.z / l) * CFG.fall.maxSpin * 0.6, 0, (v.x / l) * CFG.fall.maxSpin * 0.6);
+      // pas de rotation physique : la pose « plongeon » est jouée par
+      // l'animation (bras collés, corps penché) — cf. gomie.js
     }
     this.view && this.view.stretch(0.5);
     this.sfx.boing(0.4);
@@ -386,6 +411,7 @@ export class FallDriver {
   // règle doit être inversée (voir la PR).
   _fuseWith(other, pos) {
     if (!other || this._fused || other._fused) return;
+    if (this.grabLock > 0 || other.grabLock > 0) return;   // prise en cours
     if (this.state !== 'falling' || other.state !== 'falling') return;
     // pas pendant le saut du plateau : il faut s'être déjà croisé en chute
     if (this.hopT > 0 || other.hopT > 0 || this._airT < 1 || other._airT < 1) return;
@@ -483,6 +509,10 @@ export class FallDriver {
     this.jumpCd = Math.max(0, this.jumpCd - dt);
     this.hopT = Math.max(0, this.hopT - dt);
     if (this.state === 'falling') this._airT = (this._airT || 0) + dt;
+    this._hitT = Math.max(0, this._hitT - dt);
+    // posé sur une plateforme = en contact (les événements Rapier ne
+    // signalent que le DÉBUT d'un contact)
+    this._sinceContact = this._plat ? 0 : (this._sinceContact || 0) + dt;
 
     if (this.state !== 'falling' || !this.body) {
       if (this.owner === 'you') this.sfx.setWind(0);
@@ -491,6 +521,11 @@ export class FallDriver {
     const b = this.body;
     const ix = clamp(input ? input.x : 0, -1, 1);
     const iz = clamp(input ? input.z : 0, -1, 1);
+    if (this.autoHeading) {
+      // l'IA regarde là où elle va
+      const hs = Math.hypot(b.vel.x, b.vel.z);
+      if (hs > 2) this.heading = Math.atan2(-b.vel.x, -b.vel.z);
+    }
     // pendant le saut du plateau : trajectoire balistique, pas de pilotage
     if (this.hopT > 0) {
       // rien : la vitesse du saut est conservée
@@ -624,6 +659,9 @@ export class FallDriver {
         vx: v.x, vz: v.z, vy: v.y,
         speed01: clamp(Math.abs(v.y) / CFG.fall.diveSpeed, 0, 1),
         quat: b.quat,
+        dive: this.diveT > 0,
+        walking: !!this._plat,
+        hit: this._hitT > 0,
       });
 
       // marqueur d'atterrissage (joueur)
@@ -667,9 +705,13 @@ export class FallDriver {
     // il se relève (redressement géré par arenaSim)
     this.view.squashKick(Math.min(2.2, 0.9 + landVy * CFG.fall.landSquash * 6));
     this.view.wobble(0.8);
-    this.body.setAngvel(
-      (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 5
-    );
+    // élan conservé : il trébuche DANS le sens de sa course (pas de
+    // rotation aléatoire), puis arenaSim le redresse
+    {
+      const hv = b.vel, hs = Math.hypot(hv.x, hv.z);
+      const t = Math.min(4, hs * 0.3) / (hs || 1);
+      this.body.setAngvel(hv.z * t, 0, -hv.x * t);
+    }
     this.fx.goo.burst(pos, 0xFFF0DC, { n: 10, power: 4.2, up: 2.2, size: 0.12, life: 0.55 });
     this.fx.goo.burst(pos, this.view.candy, { n: 6, power: 3.4, up: 2.6, size: 0.1, life: 0.5 });
     if (perfect) {

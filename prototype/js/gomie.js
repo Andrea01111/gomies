@@ -39,6 +39,12 @@ const M = {
 // ---------- temporaires (zéro allocation par frame) ----------
 const _v = new THREE.Vector3();
 const _qi = new THREE.Quaternion();
+const TAU = Math.PI * 2;
+
+// ---------- squishy : ressort du squash (ζ ≈ 0.42, ~1.7 Hz) ----------
+// réglé « gelée dense » : visible sans être caoutchouc (ni trop fort,
+// ni trop faible). Amplitude saturée : un gros choc écrase à ~0.6 max.
+const SQ = { k: 110, c: 8.8, min: 0.56, max: 1.45, amp: 0.55 };
 
 // couleur owner (anneau + outline)
 export function ownerColor(owner) {
@@ -139,9 +145,18 @@ export class Gomie {
 
     this.root = new THREE.Group();          // position (anneaux à l'horizon)
     this.spin = new THREE.Group();          // quaternion PHYSIQUE du body
+    this.lean = new THREE.Group();          // inertie : penche dans l'accélération
     this.squash = new THREE.Group();        // déformation (échelle non uniforme)
     this.root.add(this.spin);
-    this.spin.add(this.squash);
+    this.spin.add(this.lean);
+    this.lean.add(this.squash);
+    // animation procédurale (poses mélangées + inertie secondaire)
+    this._lean = { x: 0, z: 0, vx: 0, vz: 0 };
+    this._plv = { x: 0, z: 0, ok: false };   // vitesse locale précédente
+    this._stride = Math.random() * TAU;       // phase de foulée (∝ distance)
+    this._pose = { raise: 0.1, swing: 0, back: 0, reach: 0, tuck: 0 };
+    this._reach = null;                      // cible monde des bras (prise)
+    this._struggle = false;
 
     // ---- modèle GLB (contrat de noms, voir tools/blender) ----
     const model = assets.get('gomie');
@@ -177,7 +192,9 @@ export class Gomie {
       });
       const footP = model.getObjectByName('Foot' + side);
       this.limbs.push({
-        pivot: footP, base: { x: 0, z: 0, y: footP.position.y },
+        pivot: footP, base: { x: 0, z: footP.position.z, y: footP.position.y },
+        // pivot à la HANCHE (jambe boudin qui pend) ou au pied (ancien modèle)
+        hip: footP.position.y > -0.8,
         phase: side === 'L' ? Math.PI * 0.5 : Math.PI * 1.5, isArm: false,
       });
     }
@@ -237,14 +254,20 @@ export class Gomie {
 
   // ---- API squash & stretch + wobble ----
   squashKick(k) {
-    this.sq.v -= k * 16;                 // aplati fort à l'impact
-    this.wob.v -= k * 5;                 // ... et la gelée frémit
+    // amplitude saturée (1 - e^-k) : petits chocs lisibles, gros chocs
+    // plafonnés — la gelée ne s'écrase jamais en galette
+    const A = SQ.amp * (1 - Math.exp(-Math.max(0, k) * 1.3));
+    this.sq.v -= A * Math.sqrt(SQ.k);
+    this.wob.v -= Math.min(k, 1.6) * 4;   // ... et la gelée frémit
   }
   stretch(k = 0.4) {
-    this.sq.y = Math.min(1.7, this.sq.y + k);
-    this.sq.v += k * 5;
+    this.sq.y = Math.min(SQ.max, this.sq.y + k * 0.6);
+    this.sq.v += k * 3;
     this.wob.v -= k * 2;
   }
+  // bras tendus vers une position monde (prise) — null pour relâcher
+  setReach(pos) { this._reach = pos ? { x: pos.x, y: pos.y, z: pos.z } : null; }
+  setStruggle(on) { this._struggle = !!on; }
   wobble(k) { this.wob.v -= k * 8; }
 
   setHp(frac) {
@@ -261,7 +284,7 @@ export class Gomie {
   }
 
   _applySquash() {
-    const sy = clamp(this.sq.y, 0.38, 1.75);
+    const sy = clamp(this.sq.y, SQ.min, SQ.max);
     const sxz = 1 / Math.sqrt(sy);
     this.squash.scale.set(this.r * sxz, this.r * sy, this.r * sxz);
   }
@@ -275,7 +298,7 @@ export class Gomie {
     const speed01 = clamp(env.speed01 || 0, 0, 1);
 
     // ---- ressort squash & stretch : mou, lent, très gooey ----
-    const k = 88, c = 6.5;
+    const k = SQ.k, c = SQ.c;
     const a = -k * (this.sq.y - 1) - c * this.sq.v;
     this.sq.v += a * dt;
     this.sq.y += this.sq.v * dt;
@@ -290,23 +313,7 @@ export class Gomie {
     // ---- orientation : SUIT LE BODY (culbutes libres) ----
     const q = env.quat;
     if (q) this.spin.quaternion.set(q.x, q.y, q.z, q.w);
-
-    // ---- membres qui gesticulent ----
-    const vx = env.vx || 0, vz = env.vz || 0;
-    const hSpeed = Math.hypot(vx, vz);
-    const flailAmp = mode === 'fall' ? 0.8 + speed01 * 0.9 : (hSpeed > 0.7 ? 0.45 : 0.18);
-    const flailFreq = mode === 'fall' ? 10 + speed01 * 6 : (hSpeed > 0.7 ? 11 : 2.3);
-    for (let i = 0; i < this.limbs.length; i++) {
-      const L = this.limbs[i];
-      const s = Math.sin(this._t * flailFreq + L.phase);
-      if (L.isArm) {
-        L.pivot.rotation.x = L.base.x + s * flailAmp * 0.6;
-        L.pivot.rotation.z = L.base.z + Math.cos(this._t * flailFreq + L.phase) * flailAmp * 0.75;
-      } else {
-        L.pivot.rotation.x = s * flailAmp * 0.7;
-        L.pivot.position.y = L.base.y + Math.abs(s) * flailAmp * 0.05;
-      }
-    }
+    this._animate(dt, env, mode, speed01);
 
     // ---- yeux : clignements + regard (vitesse ramenée dans le repère du corps)
     this._blinkT -= dt;
@@ -316,6 +323,7 @@ export class Gomie {
     if (this.eyesMesh) this.eyesMesh.scale.y = damp(this.eyesMesh.scale.y, eyeY, 30, dt);
 
     // vitesse ramenée dans le repère du corps (regard vers l'avant)
+    const vx = env.vx || 0, vz = env.vz || 0;
     let lvx = vx, lvz = vz;
     if (q) {
       _qi.set(-q.x, -q.y, -q.z, q.w);
@@ -350,6 +358,139 @@ export class Gomie {
     if (this.ownerRing) {
       this.ownerRing.material.opacity = 0.62 + Math.sin(this._t * 3.4) * 0.14;
     }
+  }
+
+  // ============================================================
+  //  Animation procédurale « réaliste » : poses mélangées en douceur
+  //  (chute libre bras écartés, plongeon profilé, marche à foulée
+  //  calée sur la distance parcourue — pas de pieds qui glissent —,
+  //  idle qui respire, prise bras tendus, victime qui se débat) +
+  //  inertie secondaire (le corps penche dans l'accélération via un
+  //  ressort amorti, comme une gelée lestée).
+  // ============================================================
+  _animate(dt, env, mode, speed01) {
+    const q = env.quat;
+    const vx = env.vx || 0, vz = env.vz || 0;
+    // vitesse horizontale dans le repère du corps
+    let lx = vx, lz = vz;
+    if (q) {
+      _qi.set(-q.x, -q.y, -q.z, q.w);
+      _v.set(vx, 0, vz).applyQuaternion(_qi);
+      lx = _v.x; lz = _v.z;
+    }
+    const hSpeed = Math.hypot(vx, vz);
+    const air = mode === 'fall' && !env.walking;
+    const ground = !air && (mode !== 'fall' ? env.grounded !== false : true);
+
+    // ---- inertie : accélération locale → penche (ressort 2e ordre) ----
+    const P = this._plv;
+    let ax = 0, az = 0;
+    if (P.ok && dt > 0) {
+      ax = clamp((lx - P.x) / dt, -60, 60);
+      az = clamp((lz - P.z) / dt, -60, 60);
+    }
+    P.x = lx; P.z = lz; P.ok = true;
+    // cible : penche vers l'avant quand il avance (course), et dans le
+    // sens de l'accélération (démarrage / virage / freinage)
+    const lean = this._lean;
+    let tX = clamp(lz * 0.035 + az * 0.010, -0.38, 0.38);  // tangage (+ = avant)
+    let tZ = clamp(-lx * 0.03 - ax * 0.010, -0.32, 0.32);  // roulis
+    if (env.dive) tX = 0.55;
+    const K = 60, C = 9;   // ζ ≈ 0.58 : un léger ballant puis stable
+    lean.vx += (K * (tX - lean.x) - C * lean.vx) * dt;
+    lean.vz += (K * (tZ - lean.z) - C * lean.vz) * dt;
+    lean.x += lean.vx * dt;
+    lean.z += lean.vz * dt;
+
+    // ---- foulée calée sur la distance (marche / course) ----
+    const strideLen = 0.9 * this.r * 2.2;
+    if (ground && hSpeed > 0.25) this._stride += (hSpeed / strideLen) * Math.PI * dt;
+    const st = this._stride;
+    const gait = ground ? clamp(hSpeed / 4, 0, 1) : 0;          // 0 idle → 1 course
+
+    // ---- pose cible ----
+    const po = this._pose;
+    let raise, swingAmp, back, reach = 0, tuck = 0;
+    if (air) {
+      // chute libre : bras écartés et relevés (skydiver), qui se
+      // replient vers l'arrière quand la vitesse monte
+      raise = 0.95 - speed01 * 0.35;
+      back = 0.25 + speed01 * 0.35;
+      swingAmp = 0;
+      if (env.dive) { raise = -0.55; back = 1.25; tuck = 1; }
+    } else {
+      raise = -0.05 + gait * 0.1;
+      back = 0;
+      swingAmp = 0.15 + gait * 0.55;
+    }
+    if (this._reach) { reach = 1; raise = 0.15; back = 0; }
+    const kp = clamp(10 * dt, 0, 1);
+    po.raise += (raise - po.raise) * kp;
+    po.back += (back - po.back) * kp;
+    po.swing += (swingAmp - po.swing) * kp;
+    po.reach += (reach - po.reach) * kp;
+    po.tuck += (tuck - po.tuck) * kp;
+
+    // direction de la prise dans le repère du corps : bras orientés vers la cible
+    let reachYaw = 0;
+    if (this._reach && q) {
+      _v.set(this._reach.x - this.root.position.x, 0, this._reach.z - this.root.position.z);
+      _v.applyQuaternion(_qi);
+      reachYaw = clamp(Math.atan2(_v.x, _v.z), -0.9, 0.9);
+    }
+
+    // ---- secousses : vent en chute, débat de la victime, choc ----
+    const t = this._t;
+    const buffet = air ? (0.05 + speed01 * 0.12) : 0;
+    const strug = this._struggle ? 0.55 : 0;
+    const hitF = env.hit ? 0.35 : 0;
+
+    for (let i = 0; i < this.limbs.length; i++) {
+      const L = this.limbs[i];
+      const sx = (i < 2) ? -1 : 1;                 // limbs : L arm, L foot, R arm, R foot
+      if (L.isArm) {
+        // swing de marche en opposition avec le pied du même côté
+        const sw = Math.sin(st + (sx < 0 ? 0 : Math.PI)) * po.swing;
+        const n1 = Math.sin(t * 13.7 + L.phase * 3.1) * Math.sin(t * 5.3 + i);
+        const wob = n1 * (buffet + strug + hitF);
+        // rotation.z : lever (R : +z lève, L : -z lève → sx)
+        L.pivot.rotation.z = L.base.z + sx * (po.raise + wob * 0.8);
+        // rotation.y : balancer avant/arrière (R : -y = avant, L : +y = avant → -sx)
+        const fwd = sw - po.back * 0.6 + po.reach * 1.45 + wob * 0.6;
+        L.pivot.rotation.y = -sx * fwd + po.reach * reachYaw * 0.8;
+        L.pivot.rotation.x = 0;
+      } else {
+        // jambes : pas posés (balancier + levée) ou ballantes en l'air
+        const ph = st + (sx < 0 ? Math.PI : 0);
+        const g = ground ? gait : 0;
+        const lift = Math.max(0, Math.sin(ph)) * (0.05 + g * 0.09);
+        const dangle = air ? Math.sin(t * 7 + L.phase) * (0.02 + buffet * 0.3 + strug * 0.08) : 0;
+        if (L.hip) {
+          // pivot de hanche : rotation.x balance toute la jambe
+          // (+x = pied vers l'arrière). Foulée : pied avant quand cos(ph) > 0.
+          L.pivot.rotation.x = ground
+            ? -Math.cos(ph) * (0.12 + g * 0.45)
+            : 0.3 + po.tuck * 0.55 + dangle * 4;
+          L.pivot.position.y = L.base.y + (ground ? lift * 0.5 : 0);
+          L.pivot.position.z = L.base.z;
+        } else {
+          // pivot au pied : on déplace le pied lui-même
+          const strideZ = Math.cos(ph) * (0.04 + g * 0.11);
+          L.pivot.position.y = L.base.y + (ground ? lift : 0.04 + po.tuck * 0.06);
+          L.pivot.position.z = L.base.z + (ground ? strideZ : -0.05 - po.tuck * 0.12 + dangle);
+          L.pivot.rotation.x = ground ? -Math.cos(ph) * 0.35 * g : 0.4 + po.tuck * 0.5;
+        }
+      }
+    }
+
+    // ---- corps : roulis de marche + respiration au repos ----
+    const sway = ground ? Math.sin(st) * 0.05 * gait : 0;
+    const breathe = ground && gait < 0.2 ? Math.sin(t * 2.4) * 0.012 : 0;
+    this.lean.rotation.set(lean.x + (this._struggle ? Math.sin(t * 17) * 0.06 : 0),
+      0, lean.z + sway);
+    // rebond vertical de la foulée (léger, sans casser le squash)
+    this.lean.position.y = ground ? Math.abs(Math.sin(st)) * 0.05 * this.r * gait : 0;
+    this.lean.scale.set(1 - breathe * 0.5, 1 + breathe, 1 - breathe * 0.5);
   }
 
   dispose() {

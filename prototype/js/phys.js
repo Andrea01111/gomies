@@ -24,7 +24,7 @@ import { clamp } from './utils.js';
 //   gomie-gomie fr .08 rest .52 · gomie-obstacle fr .05 rest .35
 //   bumper rest 1.25 · sol glissant (damping linéaire 0.6 côté jeu)
 const MAT = {
-  gomie:    { fr: 0.08, rest: 0.52 },
+  gomie:    { fr: 0.08, rest: 0.42 },   // gelée dense : rebond présent mais amorti
   obstacle: { fr: 0.02, rest: 0.18 },
   bumper:   { fr: 0.00, rest: 1.98 },
   floor:    { fr: 0.00, rest: 0.12 },
