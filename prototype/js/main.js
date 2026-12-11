@@ -6,7 +6,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { CFG, COLORS, TIERS, FINAL_TIER, arenaRadius } from './config.js';
-import { Sfx, clamp, damp, lerp } from './utils.js';
+import { Sfx, clamp, damp, lerp, angleDelta } from './utils.js';
 import * as V from './visuals.js';
 import { Phys } from './phys.js';
 import { Assets } from './assets.js';
@@ -16,6 +16,8 @@ import { ArenaSim } from './arenaSim.js';
 import { FallDriver } from './fall.js';
 import { AIBrain } from './ai.js';
 import { Hud } from './hud.js';
+import { FallControls } from './controls.js';
+import { GrabSystem } from './grab.js';
 
 // ---------------- erreurs → #diag ----------------
 function showDiag(msg) {
@@ -184,6 +186,12 @@ class App {
       onSpell: (i) => this.castSpell('you', i),
     });
 
+    // ---------- prise « ATTRAPER » en chute (js/grab.js) ----------
+    this.grab = new GrabSystem(this.drivers, {
+      sfx: this.sfx, fx: this.fx,
+      announce: (t, c, s) => this.hud.announce(t, c, s),
+    });
+
     // ---------- état de partie ----------
     this.state = 'MENU';   // MENU | COUNTDOWN | PLAYING | ENDING | END
     this.paused = false;
@@ -203,8 +211,13 @@ class App {
     this.keys = new Set();
     this.mouse = null;
     this.pointers = new Map();
-    this.camPitch = 0;          // inclinaison caméra (doigt maintenu, axe vertical)
-    this._camPitchBase = 0;
+    // commandes de chute (js/controls.js) : tap = saut, slide ↔ = cap du
+    // Gomie (caméra derrière), slide ↕ = caméra seulement
+    this.controls = new FallControls({
+      onJump: (c) => this.drivers.you.jump(c),
+      onDive: () => this.drivers.you.dive(),
+    });
+    this._camYaw = 0;
     this._bindInput();
 
     // resize + boucle
@@ -261,6 +274,7 @@ class App {
       switch (e.code) {
         case 'Space': this.drivers.you.jump(1); break;
         case 'ShiftLeft': case 'ShiftRight': this.drivers.you.dive(); break;
+        case 'KeyE': this.grab.press('you'); break;
         case 'Digit1': this.castSpell('you', 0); break;
         case 'Digit2': this.castSpell('you', 1); break;
         case 'Digit3': this.castSpell('you', 2); break;
@@ -318,36 +332,22 @@ class App {
       return;
     }
 
-    if (e.pointerType === 'touch') {
-      // Deux contrôles seulement pendant la chute :
-      //  - 1er doigt MAINTENU : gauche/droite = oriente et tourne le Gomie,
-      //    haut/bas = oriente UNIQUEMENT la caméra
-      //  - 2e doigt : TAP = saut (maintien = saut plus long, >0.6 s = plongeon)
-      let hasDir = false;
-      for (const p of this.pointers.values()) if (p.mode === 'dir') hasDir = true;
-      if (!hasDir) {
-        this._camPitchBase = this.camPitch;
-        this.pointers.set(e.pointerId, { mode: 'dir', ox: x, oy: y, vx: 0 });
-      } else {
-        this.pointers.set(e.pointerId, { mode: 'jump', t0: performance.now() });
-      }
-      return;
-    }
+    // tactile ET souris (clic-glisser) : un seul doigt suffit
+    //  - tap = saut (double tap = plongeon)
+    //  - slide gauche/droite = le Gomie tourne, la caméra suit
+    //  - slide haut/bas = la caméra seule s'incline
+    //  - doigt maintenu = il avance devant lui
+    this.controls.down(e.pointerId, x, y);
+    this.pointers.set(e.pointerId, { mode: 'ctl' });
   }
 
   _onPointerMove(e) {
     const { x, y } = this._localXY(e);
-    if (e.pointerType === 'mouse' && !this.pointers.has(e.pointerId)) {
-      this.mouse = { x, y, t: performance.now() };
-    }
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
-    if (p.mode === 'dir') {
-      const dx = x - p.ox, dy = y - p.oy;
-      // horizontal : direction du Gomie · vertical : caméra SEULEMENT
-      p.vx = Math.max(-1, Math.min(1, dx / 52));
-      this.camPitch = Math.max(-0.45, Math.min(0.45, this._camPitchBase + dy / 300));
-    } else if (p.mode !== 'jump') {
+    if (p.mode === 'ctl') {
+      this.controls.move(e.pointerId, x, y);
+    } else {
       this._dragMoveTo(x, y, p.mode === 'drag-pip' ? this.pipCam : this.cam);
     }
   }
@@ -366,12 +366,9 @@ class App {
       const dragged = this.sim.drag ? this.sim.drag.g : null;
       if (dragged && target && target !== dragged) this.sim.requestMerge(dragged, target);
     }
-    if (p.mode === 'jump') {
-      const held = (performance.now() - p.t0) / 1000;
-      if (held > 0.6) this.drivers.you.dive();
-      else this.drivers.you.jump(Math.min(1, held / CFG.fall.jumpCharge));
-    } else if (p.mode === 'dir') {
-      this._camPitchBase = this.camPitch;
+    if (p.mode === 'ctl') {
+      if (this.state === 'PLAYING' && !this.paused) this.controls.up(e.pointerId);
+      else this.controls.g.delete(e.pointerId);
     } else {
       this.sim.dragEnd();
     }
@@ -421,30 +418,9 @@ class App {
     return p;
   }
 
-  _resolveInput() {
-    let x = 0, z = 0;
-    const k = this.keys;
-    if (k.has('KeyW') || k.has('ArrowUp')) z -= 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) z += 1;
-    if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
-    if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
-    if (x || z) { const m = Math.hypot(x, z); return { x: x / m, z: z / m }; }
-
-    // doigt maintenu : horizontal = direction du Gomie, vertical = caméra
-    for (const p of this.pointers.values()) {
-      if (p.mode === 'dir' && Math.abs(p.vx) > 0.06) return { x: clamp(p.vx, -1, 1), z: 0 };
-    }
-
-    if (this.mouse && performance.now() - this.mouse.t < 1600 && !this.sim.dragging) {
-      const dx = (this.mouse.x - this.W / 2) / (this.W / 2);
-      const dz = (this.mouse.y - this.H / 2) / (this.H / 2);
-      const m = Math.hypot(dx, dz);
-      if (m > 0.06) {
-        const s = Math.min(1, (m - 0.06) * 1.9);
-        return { x: (dx / m) * s, z: (dz / m) * s };
-      }
-    }
-    return { x: 0, z: 0 };
+  // entrée MONDE {x,z} du Gomie du joueur, déduite du cap (js/controls.js)
+  _resolveInput(dt = 1 / 60) {
+    return this.controls.resolve(this.keys, dt);
   }
 
   // ============================================================
@@ -460,6 +436,9 @@ class App {
     this.drivers.you.reset();
     this.drivers.ai.reset();
     this.brain.reset();
+    this.grab.reset();
+    this.controls.reset();
+    this._camYaw = 0;
 
     this.scores = { you: 0, ai: 0 };
     this.energy = { you: CFG.energy.start, ai: CFG.energy.start };
@@ -487,6 +466,7 @@ class App {
     this.drivers.you.reset();
     this.drivers.ai.reset();
     this.brain.reset();
+    this.grab.reset();
     this.fx.marker.hide();
     this.fx.confetti.clear();
     this.sfx.setWind(0);
@@ -528,10 +508,12 @@ class App {
   }
 
   _updatePlaying(dt) {
-    const input = this._resolveInput();
+    const input = this._resolveInput(dt);
+    this.drivers.you.heading = this.controls.heading;
     this.drivers.you.preStep(dt, input);
     this.brain.update(dt);
     this.drivers.ai.preStep(dt, this.brain.steer);
+    this.grab.preStep(dt);
 
     this.phys.step(dt);
     this.drivers.you.postStep(dt);
@@ -732,16 +714,23 @@ class App {
       const offY = lerp(c.fallOff.y, c.aimOff.y, blend);
       const offZ = lerp(c.fallOff.z, c.aimOff.z, blend);
       const lookY = lerp(c.fallLook.y, c.aimLook.y, blend);
-      px = b.x; py = b.y + offY; pz = b.z + offZ;
       lx = b.x; ly = b.y + lookY; lz = b.z;
-      // inclinaison caméra (slide vertical du doigt maintenu) : on fait
-      // pivoter le vecteur caméra→cible autour de X, le regard reste sur le Gomie
-      if (this.camPitch) {
-        const dy = py - ly, dz = pz - lz;
-        const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
-        py = ly + dy * cp - dz * sp;
-        pz = lz + dy * sp + dz * cp;
+      // caméra DERRIÈRE le Gomie : elle suit son cap (slide horizontal),
+      // avec un léger retard angulaire pour un suivi fluide
+      this._camYaw += angleDelta(this._camYaw, this.controls.heading) * (1 - Math.exp(-8 * dt));
+      // inclinaison (slide vertical) : rotation du bras caméra dans le
+      // plan (arrière, haut) — le regard reste sur le Gomie
+      let back = offZ, up = offY - lookY;
+      const pitch = this.controls.camPitch;
+      if (pitch) {
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const nu = up * cp - back * sp;
+        back = up * sp + back * cp;
+        up = nu;
       }
+      px = b.x + Math.sin(this._camYaw) * back;
+      pz = b.z + Math.cos(this._camYaw) * back;
+      py = ly + up;
       lambda = c.followLerp;
     } else {
       px = 0; py = c.arenaPos.y; pz = c.arenaPos.z;

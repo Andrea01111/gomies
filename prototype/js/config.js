@@ -118,6 +118,34 @@ export const CFG = {
     jumpCharge: 0.25,       // maintien max avant un saut plus long
     impactSquash: 0.075,    // squash ∝ vitesse d'impact
     landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
+    // ---- cap (rotation en lacet) piloté par le joueur ----
+    yawGain: 9,             // rad/s par rad d'écart au cap voulu
+    yawMax: 5.5,            // rad/s — vitesse de virage max
+    hitStun: 0.55,          // s de rotation LIBRE après un contact
+  },
+  // ---- commandes tactiles de la chute (js/controls.js) ----
+  controls: {
+    slop: 12,               // px : en dessous, le geste est un tap
+    tapMax: 0.28,           // s : durée max d'un tap
+    doubleTap: 0.32,        // s : 2 taps rapprochés = plongeon
+    holdToGo: 0.16,         // s : doigt maintenu → il avance
+    turnPerPx: 0.0105,      // rad par px de slide horizontal
+    pitchPerPx: 1 / 300,    // rad par px de slide vertical
+    pitchMax: 0.45,
+    keyTurnSpeed: 2.8,      // rad/s au clavier
+    forward: 0.8,           // fraction de steerSpeed en marche avant
+  },
+  // ---- ATTRAPER l'adversaire en chute (js/grab.js) ----
+  grab: {
+    range: 3.4,             // distance max (centre à centre) pour attraper
+    maxTime: 5.0,           // durée max d'une prise
+    cooldown: 3.0,          // s avant de pouvoir ré-attraper
+    hold: 1.35,             // distance tenue = (r1 + r2) × hold (bras tendus)
+    follow: 0.8,            // la victime suit le capteur (0..1, par 1/60 s)
+    slowFall: 0.65,         // chute max de la paire agrippée × maxSpeed
+    struggle: 0.6,          // s retirées à la prise par tap de la victime
+    fuseImmunity: 0.8,      // s sans fusion en vol après la prise
+    aiRate: 0.9,            // tentatives IA / s quand à portée
   },
   merge: {
     contactMerge: false,   // le CONTACT ne fusionne plus (swipe du joueur)

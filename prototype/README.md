@@ -50,6 +50,33 @@ rayées**, **fusions bonus**, décor vivant (cascades, montgolfières, îles, dr
   conventions (binaire ou base64) se chargent. `js/pwa.js` reconstruit les
   icônes et le manifest.
 
+## Nouveautés v0.4 — contrôles, physique et animation du personnage
+
+- **Commandes à un doigt** (`js/controls.js`, réglages `CFG.controls`) : **tap = saut**
+  (double tap = plongeon) · **slide gauche/droite = le Gomie tourne** et la caméra le suit
+  par derrière · **slide haut/bas = la caméra seule** s'incline · doigt maintenu = il avance
+  devant lui. Chaque geste est verrouillé sur un axe. Clavier : Q/D ou ←/→ tourner,
+  Z/↑ avancer, Espace saut, Maj plongeon, E attraper.
+- **Rotation seulement après un contact** : le corps est asservi debout ET sur son cap ;
+  un choc (obstacle, mur, adversaire) le fait rouler autour de `n × v_tangentielle`
+  (frottement réel, plus de sens aléatoire) pendant `CFG.fall.hitStun`, puis il se
+  redresse. Le plongeon et l'atterrissage n'ajoutent plus de rotation gratuite.
+- **Squishy dosé** : ressort de squash ζ ≈ 0,42 (~1,7 Hz), amplitude saturée
+  (un gros choc écrase à ~0,7, jamais en galette), restitution 0,42.
+- **ATTRAPER** (`js/grab.js`, `CFG.grab`) : bouton ✊ (pulse quand l'adversaire est à
+  portée). La victime perd le contrôle et suit son capteur (qui peut la traîner dans le
+  corail), la paire chute moins vite ; **5 s max**, le capteur peut lâcher, la victime se
+  débat (chaque tap retire 0,6 s). Pas de fusion en vol pendant la prise. L'IA attrape
+  et se débat aussi.
+- **Animation procédurale** (`gomie.js`) : poses mélangées (chute bras écartés qui se
+  replient avec la vitesse, plongeon profilé, prise bras tendus vers la cible, victime
+  qui se débat), **foulée calée sur la distance** (pas de pieds qui glissent), bras en
+  opposition, respiration au repos, **inertie** (le corps penche dans l'accélération via
+  un ressort amorti).
+- **Test dédié** : `node tools/test_fall_controls.cjs` (Playwright, téléphone 390×844
+  tactile) vérifie tap/slides, alignement corps/caméra, absence de rotation sans
+  contact, squash borné, prise ≤ 5 s sans fusion et draw calls < 200.
+
 ## Lancer le prototype
 
 ```bash
