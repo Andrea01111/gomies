@@ -77,7 +77,9 @@ export class FallDriver {
     const d = Math.random() * 1.7;
     // il apparaît DEBOUT, sans aucune vitesse angulaire
     const body = this.phys.gomieBody({
-      x: Math.cos(a) * d, y: CFG.tube.top + 2, z: Math.sin(a) * d,
+      x: Math.cos(a) * d,
+      y: CFG.tube.top + 1.45 + DROP_R + CFG.tube.spawnPadDrop,
+      z: Math.sin(a) * d,
       r, mass: 4, damping: 0, angDamping: CFG.fall.angularDamping,
     });
     body.setVel(0, -2.5, 0);
@@ -103,6 +105,11 @@ export class FallDriver {
     this._stuckY0 = undefined;
     this._stuckTime = 0;
     this._stuckN = 0;
+    this._plat = null;
+    this.jumpCd = 0;
+    this._plat = null;
+    this._walkDir = { x: 1, z: 0 };
+    this.jumpCd = 0;
     this.bus.onEvent('spawn', { owner: this.owner, dropsLeft: this.dropsLeft });
   }
 
@@ -179,6 +186,17 @@ export class FallDriver {
       this._flip(normal, f * 0.6);
       return;
     }
+    if (tag.type === 'obstacle' &&
+        (tag.kind === 'walk' || tag.kind === 'platform' || tag.kind === 'spawnpad')) {
+      // surface PRATICABLE : aucun dégât, il se pose dessus et se relève.
+      // La marche reprend dans postStep (voir _updateWalk).
+      this.view && this.view.squashKick(sq * 0.5);
+      this.sfx.boing(0.18);
+      if (normal.y > 0.25 && this.body.vel.y < 2) {
+        this._plat = { x: tag.x, z: tag.z, y: tag.y + 0.3, hx: tag.hx, hz: tag.hz };
+      }
+      return;
+    }
     if (tag.type === 'obstacle') {
       // AU MOINDRE CHOC ça culbute
       this._flip(normal, f);
@@ -238,13 +256,48 @@ export class FallDriver {
     if (this.body) {
       const v = this.body.vel;
       this.body.setVel(v.x, -CFG.fall.diveSpeed * 0.85, v.z);
-      // le plongeon accélère la vrille
-      this.body.addAngvel(
-        (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6
-      );
+      // bascule vers l'AVANT, contrôlée (plus de vrille aléatoire)
+      const l = Math.hypot(v.x, v.z) || 1;
+      this.body.setAngvel(-(v.z / l) * CFG.fall.maxSpin * 0.6, 0, (v.x / l) * CFG.fall.maxSpin * 0.6);
     }
     this.view && this.view.stretch(0.5);
     this.sfx.boing(0.4);
+  }
+
+  // Saut : déclenché par le joueur (tap) ou automatiquement en fin de
+  // plateforme. Une charge courte augmente légèrement l'impulsion.
+  jump(charge = 0, auto = false) {
+    if (this.state !== 'falling' || !this.body || this.jumpCd > 0) return false;
+    this.jumpCd = CFG.fall.jumpCooldown;
+    const b = this.body;
+    const vy = CFG.fall.jumpVy * (0.88 + 0.28 * clamp(charge, 0, 1));
+    b.setVel(b.vel.x, vy, b.vel.z);
+    this._plat = null;
+    this.view && this.view.squashKick(auto ? 0.35 : 0.55);
+    this.sfx.boing(auto ? 0.32 : 0.5);
+    if (!auto) this.bus.onEvent('jump', { owner: this.owner });
+    return true;
+  }
+
+  // Marche automatique sur une plateforme : il avance seul dans la
+  // direction du joueur (ou la dernière), et saute TOUT SEUL quand la
+  // plateforme se termine. Louper la plateforme ne punit pas : il
+  // retombe simplement dans le vide.
+  _updateWalk(dt, input) {
+    const P = this._plat;
+    if (!P) return false;
+    const b = this.body;
+    if (b.pos.y < P.y - 1.0) { this._plat = null; return false; }
+    const ix = clamp(input ? input.x : 0, -1, 1);
+    const iz = clamp(input ? input.z : 0, -1, 1);
+    const m = Math.hypot(ix, iz);
+    if (m > 0.25) { this._walkDir.x = ix / m; this._walkDir.z = iz / m; }
+    const sp = CFG.fall.walkSpeed;
+    b.setVel(this._walkDir.x * sp, Math.min(b.vel.y, 0), this._walkDir.z * sp);
+    const dx = (b.pos.x - P.x) / P.hx;
+    const dz = (b.pos.z - P.z) / P.hz;
+    if (Math.max(Math.abs(dx), Math.abs(dz)) > 0.74) this.jump(0, true);
+    return true;
   }
 
   castShield() {
@@ -266,6 +319,7 @@ export class FallDriver {
     this.turboT = Math.max(0, this.turboT - dt);
     this.diveT = Math.max(0, this.diveT - dt);
     this.diveCd = Math.max(0, this.diveCd - dt);
+    this.jumpCd = Math.max(0, this.jumpCd - dt);
 
     if (this.state !== 'falling' || !this.body) {
       if (this.owner === 'you') this.sfx.setWind(0);
@@ -274,9 +328,11 @@ export class FallDriver {
     const b = this.body;
     const ix = clamp(input ? input.x : 0, -1, 1);
     const iz = clamp(input ? input.z : 0, -1, 1);
-    const vx = damp(b.vel.x, ix * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
-    const vz = damp(b.vel.z, iz * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
-    b.setVel(vx, b.vel.y, vz);
+    if (!this._updateWalk(dt, input)) {
+      const vx = damp(b.vel.x, ix * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
+      const vz = damp(b.vel.z, iz * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
+      b.setVel(vx, b.vel.y, vz);
+    }
 
     // vent : gain ∝ vitesse (joueur seulement)
     if (this.owner === 'you') {

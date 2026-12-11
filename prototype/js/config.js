@@ -59,11 +59,14 @@ export const CFG = {
     fallsPerPlayer: 8,      // lâchers MÁX par joueur, ensuite 100 % arène
   },
   tube: {
-    radius: 5.7,
+    radius: 9.0,            // élargi (5.7 avant) : place pour 2 Gomies + plateformes
     top: 300,               // y du haut du tube
     exit: 70,               // y de la sortie du tube (le reste = air libre pour viser)
     obstacleMinY: 88,       // plus bas obstacle
-    obstacleStep: [11, 15]  // espacement min/max entre obstacles
+    obstacleStep: [18, 22], // désencombré : ~10-12 rangées lisibles
+    platformStep: [20, 30], // espacement des plateformes PRATICABLES
+    spawnPadR: 2.2,         // demi-largeur du disque de spawn (collider)
+    spawnPadDrop: 1.35      // le Gomie tombe de cette hauteur sur le disque
   },
   arena: {
     radius: 20,
@@ -93,6 +96,11 @@ export const CFG = {
     angularDamping: 2.4,    // amortissement angulaire de croisière
     hitSpin: 3.2,           // couple de rotation ajouté par un choc
     maxSpin: 9.0,           // rad/s — plafond absolu de vitesse angulaire
+    // ---- marche sur les plateformes (il avance seul, saute seul) ----
+    walkSpeed: 3.4,         // vitesse de marche sur une plateforme
+    jumpVy: 11.5,           // impulsion de saut (auto ou joueur)
+    jumpCooldown: 0.5,
+    jumpCharge: 0.25,       // maintien max avant un saut plus long
     impactSquash: 0.075,    // squash ∝ vitesse d'impact
     landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
   },
