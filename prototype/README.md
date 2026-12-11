@@ -58,10 +58,10 @@ rayées**, **fusions bonus**, décor vivant (cascades, montgolfières, îles, dr
   (plan large), puis la **trappe iris** s'ouvre au GO et chacun saute vers *son*
   côté de l'ouverture. À chaque relance, le Gomie réapparaît sur son
   emplacement et saute seul après `CFG.tube.readyHold` (ou au premier tap).
-- **Atterrir PILE sur son jumeau** (même joueur, même palier, contact par le
-  dessus, tolérance `CFG.fall.landFuseTol`) déclenche la **fusion
-  automatique** (+`CFG.score.landFuse`, annonce « PILE DESSUS ! »). Le marqueur
-  d'atterrissage devient **doré** quand la trajectoire vise un jumeau.
+- **Atterrir PILE sur un de ses Gomies** (contact par le dessus ou à l'aplomb)
+  déclenche la **fusion automatique** : voir la section arène ci-dessous
+  (`CFG.landing`, annonce « PILE DESSUS ! »). Le marqueur d'atterrissage
+  devient **doré** quand la trajectoire vise une cible.
 - **Récif 100 % corail**, une couleur = une lecture : corail mural et bras
   rotatifs = dégâts ; **corail-cerveau turquoise** = rebond sans dégâts ;
   **corail-table menthe** = sûr, on marche dessus. Les deux passages de chaque
@@ -132,6 +132,40 @@ Brancher un backend : `new MetaStore(new RemoteAdapter(url, token))` dans `js/me
 (mêmes actions : `reportMatch`, `openChest`, `upgradeCard`, `buyOffer`…). Réinitialiser :
 Profil → « Réinitialiser la progression » (clé localStorage `gomies.profile.v1`).
 
+## Nouveautés v0.4 — arène « A + D + C » (choix du game owner)
+
+Règle de victoire inchangée : **le premier GOMYSSAH (7e palier) gagne** ; sinon score à 3:00.
+
+- **A. Cuvette partagée** : les deux camps se mélangent dans la même cuvette. Chaque Gomie
+  porte l'anneau et l'outline de son propriétaire, et **seules les fusions entre Gomies du
+  même camp comptent**. Les Gomies adverses prennent de la place et gênent les chutes.
+- **D. Cible mobile, la précision compte** : la cuvette tourne comme un **manège**
+  (`CFG.carousel`, le sens s'inverse toutes les 24 s). Une chute qui tombe **pile sur un de
+  tes Gomies** le fait monter **d'un palier** (fusion automatique, `+2` bonus « PILE ! »).
+  À côté : rien. Sur un Gomie adverse : il est repoussé, aucune fusion. Le **marqueur
+  d'atterrissage devient doré** quand la chute va tomber pile. Réglages : `CFG.landing`
+  (`tolerance`, `anyTier` = n'importe quel palier ou jumeau seulement, `maxFeedTier`).
+- **C. Pression façon Tetris** (`js/pressure.js`, `CFG.pressure`) :
+  - chaque chute pile envoie un **parasite** chez l'adversaire (petit Gomie violet qui ne
+    fusionne jamais, compte dans le cap et colle à son plus gros Gomie pour gêner la visée) ;
+  - toutes les **2 chutes pile d'affilée**, une **flaque de gelée** sous son plus gros Gomie :
+    ses Gomies englués sont ralentis et ne peuvent **ni fusionner ni être nourris** ;
+  - une fusion qui crée un **Gomax ou plus** envoie aussi un parasite ;
+  - un **raté** remet la série à zéro et laisse une petite flaque qui englue **tes** Gomies ;
+  - pour se nettoyer : **fusionner à côté** d'un parasite le fait éclater, une **chute pile**
+    dessus aussi, sinon il fond au bout de 22 s.
+- **IA** : vise son plus gros Gomie nourrissable en **anticipant le manège** une chute sur
+  deux (`CFG.ai.landSkill`), sinon visée décalée (`CFG.ai.landError`). Elle ignore parasites
+  et Gomies englués. Match IA complet observé (joueur inactif) : 5 chutes pile sur 7, GOMYSSAH à 2:32.
+- **Auto-test** : 27 à 29 assertions selon que ta chute atterrit avant la fin (chute pile, parasite envoyé, série → gelée, raté, manège,
+  gelée bloquante ; fusion bonus et victoire passent désormais par le swipe scripté).
+
+![Arène v0.4 : gelée et parasites](screenshots/arene-v04-pression.png)
+
+**Décor v0.4 (fidèle à `Images/jeu/Arène.jpeg`, `js/arenaKit.js`)** : fosse en dalles de grès, gradins en terrasses (pierre corail, margelle dorée, 2 niveaux), escalier central vers le château à arcades, pads des gradins avec chevrons holographiques, bumpers et barrières à rayures bonbon, ruisseau avec pont et piliers à cristaux, îles flottantes à cascades en arrière-plan, ciel plus bleu. Caméra d arène recadrée (`CFG.cam.arenaPos`, `arenaLook.z`).
+
+![Arène v0.4 : décor](screenshots/arene-v04-decor.png)
+
 ## Lancer le prototype
 
 ```bash
@@ -155,6 +189,7 @@ multicolore avec pads, GOMYSSAH, fin).
 | Lâchers par joueur | **8** (`CFG.match.fallsPerPlayer`) — pips à côté du score |
 | Quand un joueur a tout lâché | sa caméra reste sur l'arène, le duel continue (fusions, tours, drags, sorts, pads) |
 | Chaîne d'évolution | **7 paliers** — P'tit Gom → Gomit → Gomie → Gomax → Goméga → Gomzilla → **GOMYSSAH** |
+| Arène (v0.4) | cuvette partagée et tournante ; chute **pile** sur un de ses Gomies = +1 palier ; chute pile = bruit chez l'adversaire (parasites, gelée) |
 | Fin | premier GOMYSSAH = victoire instantanée ; à 3:00 **score cumulé** (fusions + chutes parfaites + éliminations + pads) ; égalité → **prolongation** (la prochaine action qui marque gagne) |
 
 ## Pipeline assets 3D (Blender headless, régénéré en v0.2)

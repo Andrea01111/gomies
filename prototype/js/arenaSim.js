@@ -9,12 +9,16 @@
 // tours) et BARRIÈRES rayées rebondissantes.
 // (physique Rapier via js/phys.js — le palier 0/1 ne prend
 // JAMAIS de dégât, les tours ne ciblent que les évolués)
+// v0.4 (mélange A + D + C) : cuvette PARTAGÉE et tournante (manège),
+// chute PILE sur un de ses Gomies = +1 palier (landDrop), pression
+// Tetris (parasites + gelée, voir js/pressure.js).
 // ============================================================
 import * as THREE from 'three';
 import { CFG, COLORS, TIERS, FINAL_TIER, DROP_TIER } from './config.js';
 import { clamp, damp } from './utils.js';
 import { Gomie, randomCandy } from './gomie.js';
 import { glowMat } from './visuals.js';
+import { Pressure, ParasiteView, other } from './pressure.js';
 
 const PROJECTILE_GEO = new THREE.SphereGeometry(0.16, 10, 8);
 const _up = new THREE.Vector3();
@@ -32,6 +36,8 @@ export class ArenaSim {
     this._ghosts = [];
     this.pads = [];       // { x, z, r, color } — rempli par main (js/arena.js)
     this.barriers = [];   // { x, z, r }
+    this.pressure = new Pressure(this, scene);
+    this.streak = { you: 0, ai: 0 };   // chutes PILE d'affilée
 
     // pool de projectiles
     this.projectiles = [];
@@ -70,6 +76,9 @@ export class ArenaSim {
       padBuffT: 0,
       padT: 0,
       onPad: false,
+      parasite: !!opts.parasite,
+      lifeT: opts.parasite ? CFG.pressure.parasiteLife : 0,
+      jelly: false,
       g: null,
     };
     g.g = g;
@@ -94,6 +103,20 @@ export class ArenaSim {
     return this.register(body, view, owner, tier, { candy: view.candy });
   }
 
+  // PARASITE (bruit reçu) : petit Gomie gris qui ne fusionne jamais
+  spawnParasite(owner, pos) {
+    const r = TIERS[DROP_TIER].r * CFG.pressure.parasiteScale * CFG.gomie.hitR;
+    const body = this.phys.gomieBody({
+      x: pos.x, y: Math.max(pos.y, r + 0.05), z: pos.z,
+      r, mass: 0.8, damping: 0.6, angDamping: CFG.physics.arenaAngularDamping,
+    });
+    body.setVel(0, -6, 0);
+    const view = new ParasiteView(this.scene, owner);
+    const g = this.register(body, view, owner, DROP_TIER, { parasite: true, candy: view.candy });
+    g.r = view.r;
+    return g;
+  }
+
   spawnTwin(owner, pos) {
     const a = Math.random() * Math.PI * 2;
     const off = TIERS[DROP_TIER].r * 3.2;
@@ -106,20 +129,23 @@ export class ArenaSim {
   }
 
   // ---------- requêtes ----------
+  // total inclut les parasites (ils prennent de la place : cap), tiers non
   counts(owner) {
     const tiers = new Array(TIERS.length).fill(0);
-    let total = 0;
+    let total = 0, parasites = 0;
     for (const g of this.gomies) {
       if (g.dead || g.owner !== owner) continue;
-      tiers[g.tier]++; total++;
+      total++;
+      if (g.parasite) parasites++;
+      else tiers[g.tier]++;
     }
-    return { tiers, total };
+    return { tiers, total, parasites };
   }
 
   bestTier(owner) {
     let best = -1;
     for (const g of this.gomies) {
-      if (g.dead || g.owner !== owner) continue;
+      if (g.dead || g.parasite || g.owner !== owner) continue;
       if (g.tier > best) best = g.tier;
     }
     return best;
@@ -128,7 +154,7 @@ export class ArenaSim {
   biggest(owner) {
     let best = null;
     for (const g of this.gomies) {
-      if (g.dead || g.owner !== owner) continue;
+      if (g.dead || g.parasite || g.owner !== owner) continue;
       if (!best || g.tier > best.tier || (g.tier === best.tier &&
         Math.hypot(g.body.pos.x, g.body.pos.z) <
         Math.hypot(best.body.pos.x, best.body.pos.z))) best = g;
@@ -150,6 +176,7 @@ export class ArenaSim {
         const b = list[j];
         if (b.dead) continue;
         if (a.owner !== b.owner || a.tier !== b.tier) continue;
+        if (a.parasite || b.parasite || a.jelly || b.jelly) continue;
         // deux GOMYSSAH ne fusionnent pas (l'évolution finale termine le match)
         if (a.tier >= FINAL_TIER) continue;
         if (a.mergeImmunity > 0 || b.mergeImmunity > 0) continue;
@@ -188,16 +215,18 @@ export class ArenaSim {
   requestMerge(a, b) {
     if (!a || !b || a === b || a.dead || b.dead) return false;
     if (a.owner !== b.owner || a.tier !== b.tier) return false;
+    if (a.parasite || b.parasite || a.jelly || b.jelly) return false;   // englués : bloqués
     if (a.tier >= FINAL_TIER) return false;
     if (a.mergeImmunity > 0 || b.mergeImmunity > 0) return false;
     this._merge(a, b);
     return true;
   }
 
-  _merge(a, b) {
+  // at : point de naissance (chute pile = sur la cible, sinon milieu)
+  _merge(a, b, at = null) {
     const newTier = a.tier + 1;
-    const mx = (a.body.pos.x + b.body.pos.x) / 2;
-    const mz = (a.body.pos.z + b.body.pos.z) / 2;
+    const mx = at ? at.x : (a.body.pos.x + b.body.pos.x) / 2;
+    const mz = at ? at.z : (a.body.pos.z + b.body.pos.z) / 2;
     const my = Math.max(a.body.pos.y, b.body.pos.y);
     const candy = a.candy;
 
@@ -218,6 +247,12 @@ export class ArenaSim {
     g.view.stretch(0.5);
     g.view.wobble(0.9);
     this.bus.onMerge(a.owner, newTier, { x: mx, y: my, z: mz });
+
+    // ---- PRESSION (C) : la fusion libère la place, les grosses envoient du bruit
+    this.pressure.onMerge(a.owner, { x: mx, z: mz });
+    if (newTier >= CFG.pressure.mergeSendMinTier && newTier < FINAL_TIER) {
+      this.pressure.send(other(a.owner), 'parasite', a.owner);
+    }
 
     // ---- FUSION BONUS (aléatoire, paliers élevés) ----
     if (newTier >= CFG.merge.bonusMinTier && Math.random() < CFG.merge.bonusChance) {
@@ -413,11 +448,96 @@ export class ArenaSim {
     return true;
   }
 
+  // ---------- ATTERRISSAGE (D) : la précision compte ----------
+  // Gomie à soi sous le point (x, z) qu'une chute de rayon rD toucherait
+  // « pile ». Sert au marqueur (doré = pile), à l'IA et à landDrop.
+  targetAt(owner, x, z, rD = TIERS[DROP_TIER].r * CFG.gomie.hitR, exclude = null) {
+    let best = null, bestD = Infinity;
+    for (const g of this.gomies) {
+      if (g.dead || g === exclude || g.owner !== owner) continue;
+      const dx = g.body.pos.x - x, dz = g.body.pos.z - z;
+      const d = Math.hypot(dx, dz);
+      const reach = rD + (g.body.r || g.r) + CFG.landing.tolerance;
+      if (d < reach && d < bestD) { bestD = d; best = g; }
+    }
+    return best;
+  }
+
+  // peut-on nourrir g par une chute ? (pas englué, pas au palier final…)
+  canFeed(g) {
+    if (!g || g.dead || g.parasite || g.jelly) return false;
+    if (g.tier >= FINAL_TIER || g.tier + 1 > CFG.landing.maxFeedTier) return false;
+    return CFG.landing.anyTier || g.tier === DROP_TIER;
+  }
+
+  // Le Gomie qui finit sa chute entre dans la cuvette. hitG = le Gomie
+  // percuté (collision), sinon on regarde sous lui.
+  landDrop(body, view, owner, hitG = null) {
+    const g = this.register(body, view, owner, DROP_TIER);
+    g.wasAir = true;
+    g.candy = view.candy;
+    return this.resolveLanding(g, hitG);
+  }
+
+  // { kind: 'hit' | 'pop' | 'enemy' | 'miss' | 'blocked', tier, g }
+  resolveLanding(g, hitG = null) {
+    const owner = g.owner;
+    const p = g.body.pos;
+    const rD = g.body.r || g.r;
+    let target = hitG && !hitG.dead && hitG !== g ? hitG : null;
+    if (!target) {
+      // sous lui : à soi d'abord, puis l'adverse
+      target = this.targetAt(owner, p.x, p.z, rD, g);
+      if (!target) {
+        const t2 = this.targetAt(other(owner), p.x, p.z, rD);
+        if (t2) target = t2;
+      }
+    }
+    // pile sur un de SES Gomies → +1 palier
+    if (target && target.owner === owner && !target.parasite) {
+      if (!this.canFeed(target)) {
+        this.streak[owner] = 0;
+        return { kind: 'blocked', tier: target.tier, g };
+      }
+      const at = { x: target.body.pos.x, z: target.body.pos.z };
+      g.mergeImmunity = 0;
+      this._merge(target, g, at);
+      const s = ++this.streak[owner];
+      const opp = other(owner);
+      for (let i = 0; i < CFG.pressure.perPreciseHit; i++) this.pressure.send(opp, 'parasite', owner);
+      if (s % CFG.pressure.streakJelly === 0) this.pressure.send(opp, 'jelly', owner);
+      return { kind: 'hit', tier: target.tier + 1, g: null, streak: s };
+    }
+    // pile sur un de ses PARASITES → il éclate (la précision nettoie)
+    if (target && target.owner === owner && target.parasite) {
+      this.pressure.pop(target);
+      return { kind: 'pop', tier: DROP_TIER, g };
+    }
+    this.streak[owner] = 0;
+    // sur un Gomie ADVERSE : il est repoussé, aucune fusion (A)
+    if (target && target.owner !== owner) {
+      const dx = target.body.pos.x - p.x, dz = target.body.pos.z - p.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const v = target.body.vel;
+      const k = CFG.landing.enemyPush / Math.max(1, 1 + target.tier * 0.35);
+      target.body.setVel(v.x + dx / d * k, v.y + 3.5, v.z + dz / d * k);
+      target.view.squashKick(0.8);
+      target.view.wobble(0.6);
+      if (target.parasite) this.pressure.pop(target);
+      return { kind: 'enemy', tier: DROP_TIER, g };
+    }
+    // à côté : rien (et une petite flaque qui englue ses propres Gomies)
+    if (CFG.landing.missJelly) {
+      this.pressure.jellyAt(owner, p.x, p.z, CFG.landing.missJellyR, CFG.landing.missJellyLife);
+    }
+    return { kind: 'miss', tier: DROP_TIER, g };
+  }
+
   // ---------- drag (joueur) ----------
   pick(raycaster, owner) {
     const meshes = [];
     for (const g of this.gomies) {
-      if (g.dead || g.owner !== owner) continue;
+      if (g.dead || g.parasite || g.owner !== owner) continue;
       meshes.push(g.view.bodyMesh);
     }
     if (!meshes.length) return null;
@@ -430,7 +550,7 @@ export class ArenaSim {
   closestTo(owner, x, z, maxDist = 3) {
     let best = null, bestD = maxDist * maxDist;
     for (const g of this.gomies) {
-      if (g.dead || g.owner !== owner) continue;
+      if (g.dead || g.parasite || g.owner !== owner) continue;
       const dx = g.body.pos.x - x, dz = g.body.pos.z - z;
       const d2 = dx * dx + dz * dz;
       if (d2 < bestD) { bestD = d2; best = g; }
@@ -461,7 +581,7 @@ export class ArenaSim {
 
   // ---------- pads lumineux ----------
   _padTick(g, dt) {
-    if (!this.pads.length) return;
+    if (!this.pads.length || g.parasite) return;
     const p = g.body.pos;
     const grounded = p.y <= g.r + 0.35;
     g.onPad = false;
@@ -550,6 +670,13 @@ export class ArenaSim {
     this.magnetT.you = Math.max(0, this.magnetT.you - dt);
     this.magnetT.ai = Math.max(0, this.magnetT.ai - dt);
 
+    // ---- MANÈGE (D) : la cuvette tourne, les cibles bougent ----
+    // le sens s'inverse en douceur toutes les reverseEvery secondes
+    const C = CFG.carousel;
+    const spinDir = clamp(Math.sin(this.time * Math.PI / C.reverseEvery) * 2.5, -1, 1);
+    const flatR = R * CFG.arena.bowlFlatFrac;
+    const bigYou = this.biggest('you'), bigAI = this.biggest('ai');
+
     for (const g of this.gomies) {
       if (g.dead) continue;
       g.mergeImmunity -= dt;
@@ -567,10 +694,20 @@ export class ArenaSim {
         ax += w1 * CFG.wander.jitter;
         az += w2 * CFG.wander.jitter;
 
-        // attraction même palier / même propriétaire
+        // attraction même palier / même propriétaire (les parasites, eux,
+        // collent au plus gros Gomie de leur victime pour gêner les chutes)
         let near = null, nd = Infinity;
-        for (const o of this.gomies) {
-          if (o === g || o.dead || o.owner !== g.owner || o.tier !== g.tier) continue;
+        if (g.parasite) {
+          near = g.owner === 'you' ? bigYou : bigAI;
+          if (near) {
+            const dx = near.body.pos.x - p.x, dz = near.body.pos.z - p.z;
+            nd = dx * dx + dz * dz;
+            // il se colle AUTOUR (pas dessous) : visible, et il gêne la visée
+            const stick = (near.body.r || near.r) + g.body.r + 0.45;
+            if (nd < stick * stick) near = null;
+          }
+        } else for (const o of this.gomies) {
+          if (o === g || o.dead || o.parasite || o.owner !== g.owner || o.tier !== g.tier) continue;
           const dx = o.body.pos.x - p.x;
           const dz = o.body.pos.z - p.z;
           const d2 = dx * dx + dz * dz;
@@ -579,14 +716,21 @@ export class ArenaSim {
         const magnetOn = g.owner === 'you' ? magnetYou : magnetAI;
         if (near) {
           const d = Math.sqrt(nd) || 1;
-          const pull = magnetOn ? CFG.wander.magnetPull : CFG.wander.groupPull;
+          const pull = g.parasite ? CFG.pressure.parasitePull
+            : magnetOn ? CFG.wander.magnetPull : CFG.wander.groupPull;
           ax += ((near.body.pos.x - p.x) / d) * pull;
           az += ((near.body.pos.z - p.z) / d) * pull;
         }
 
         // ---- CUVETTE : dans la pente, rappel doux vers le centre ----
-        const flat = CFG.arena.radius * CFG.arena.bowlFlatFrac;
+        const flat = flatR;
         const rd = Math.hypot(p.x, p.z);
+        // ---- manège : vitesse tangentielle (la cible d'une chute bouge) ----
+        if (rd > 0.05) {
+          const tv = C.speed * spinDir * (C.inner + (1 - C.inner) * Math.min(1, rd / flatR));
+          ax += (-p.z / rd) * tv;
+          az += (p.x / rd) * tv;
+        }
         if (rd > flat && rd > 0.001) {
           const k = Math.min(1, (rd - flat) / Math.max(0.001, CFG.arena.radius - flat));
           ax -= (p.x / rd) * CFG.arena.bowlPull * (0.35 + k);
@@ -596,7 +740,8 @@ export class ArenaSim {
         // au sol et à basse vitesse on pilote doucement la vélocité
         const grounded = p.y <= g.r + 0.12;
         const hs0 = Math.hypot(v.x, v.z);
-        const cap = magnetOn ? 8 : 3.4;
+        g.jelly = this.pressure.inJelly(g);
+        const cap = g.jelly ? CFG.pressure.jellySpeed : magnetOn ? 8 : 3.4;
         if (grounded && hs0 < 4.5) {
           const hs = Math.hypot(ax, az);
           if (hs > cap) { ax = ax / hs * cap; az = az / hs * cap; }
@@ -678,6 +823,7 @@ export class ArenaSim {
     if (this.drag && this.drag.g.dead) this.drag = null;
 
     this._tryMerges(dt);
+    this.pressure.tick(dt);
     this._updateGhosts(dt);
     this._towers(dt);
     this._updateProjectiles(dt);
@@ -696,5 +842,7 @@ export class ArenaSim {
     for (const p of this.projectiles) { p.active = false; p.mesh.visible = false; }
     this.drag = null;
     this.magnetT.you = 0; this.magnetT.ai = 0;
+    this.pressure.reset();
+    this.streak.you = 0; this.streak.ai = 0;
   }
 }

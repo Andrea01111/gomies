@@ -71,6 +71,7 @@ export class FallDriver {
     this.dropsLeft = CFG.match.fallsPerPlayer;
     this.dropsMax = CFG.match.fallsPerPlayer;
     this._landQueued = false;
+    this._landOn = null;     // Gomie d'arène percuté à l'atterrissage (chute pile)
     this._critical = false;
     this._trailT = 0;
     this._lastCapAnn = 0;
@@ -150,6 +151,7 @@ export class FallDriver {
     this.diveCd = 0;
     this.iframesT = 0.2;
     this._landQueued = false;
+    this._landOn = null;     // Gomie d'arène percuté à l'atterrissage (chute pile)
     this._critical = false;
     this._stuckY0 = undefined;
     this._stuckTime = 0;
@@ -205,27 +207,22 @@ export class FallDriver {
     }
   }
 
-  // Le Gomie qui tombe touche-t-il PILE (par le dessus) un jumeau ?
+  // Le Gomie qui tombe touche-t-il PILE (par le dessus) un de ses Gomies ?
+  // Règle de l'arène v0.4 (arenaSim.canFeed / CFG.landing) : n'importe quel
+  // palier si CFG.landing.anyTier, sinon son jumeau seulement → +1 palier.
   _canLandFuse(g) {
     if (!g || g.dead || !g.body || !this.body) return false;
-    if (g.owner !== this.owner || g.tier !== DROP_TIER || g.tier >= FINAL_TIER) return false;
+    if (g.owner !== this.owner || !this.arena.canFeed(g)) return false;
     const a = this.body.pos, b = g.body.pos;
     const sum = DROP_R + (g.body.r || DROP_R);
     const dh = Math.hypot(a.x - b.x, a.z - b.z);
-    return a.y - b.y > sum * 0.25 && dh < sum * CFG.fall.landFuseTol;
+    return a.y - b.y > sum * 0.25 && dh < sum + CFG.landing.tolerance;
   }
 
   // jumeau visé par la trajectoire actuelle (marqueur doré)
   _fuseCandidateAt(x, z) {
-    const list = this.arena.gomies || [];
-    const lim = (DROP_R * 2) * CFG.fall.landFuseTol * 1.15;
-    let best = null, bestD = lim;
-    for (const g of list) {
-      if (g.dead || g.owner !== this.owner || g.tier !== DROP_TIER) continue;
-      const d = Math.hypot(g.body.pos.x - x, g.body.pos.z - z);
-      if (d < bestD) { bestD = d; best = g; }
-    }
-    return best;
+    const g = this.arena.targetAt(this.owner, x, z, DROP_R);
+    return g && this.arena.canFeed(g) ? g : null;
   }
 
   // Couple de contact PHYSIQUE : le frottement au point de contact fait
@@ -315,7 +312,10 @@ export class FallDriver {
       }
       this.view && this.view.squashKick(sq * 0.6);
       this._flip(normal, f * 0.5);
-      if (this.body.pos.y < DROP_R + 3.4) this._landQueued = true;
+      if (this.body.pos.y < DROP_R + 3.4) {
+        this._landQueued = true;
+        if (tag.g && !this._landOn) this._landOn = tag.g;
+      }
       else this.sfx.boing(0.55);
       return;
     }
@@ -725,30 +725,28 @@ export class FallDriver {
 
     this.view.setShield(false);
     this.view.setHp(1);
-    const g = this.arena.register(b, this.view, this.owner, DROP_TIER);
-    g.wasAir = true;
-    g.candy = this.view.candy;
-
-    // ATTERRISSAGE PILE SUR UN JUMEAU : fusion immédiate (sans swipe)
-    let fused = false;
-    const tgt = this._fuseTarget;
+    // ARÈNE v0.4 : chute PILE sur un de ses Gomies = +1 palier, fusion
+    // immédiate sans swipe (arenaSim.landDrop gère aussi série et pression)
+    // un contact latéral avec un de SES Gomies ne compte pas comme « pile » :
+    // seuls le contact par le dessus (_fuseTarget) ou l'aplomb (arenaSim) comptent
+    const side = this._landOn;
+    const sideHit = side && (side.owner !== this.owner || side.parasite) ? side : null;
+    const landing = this.arena.landDrop(b, this.view, this.owner, this._fuseTarget || sideHit);
     this._fuseTarget = null;
-    if (tgt && !tgt.dead) {
-      g.mergeImmunity = 0;
-      tgt.mergeImmunity = 0;
-      fused = this.arena.requestMerge(g, tgt);
-      if (fused) {
-        this.sfx.ding();
-        this.fx.rings.pulse({ x: pos.x, y: 0.1, z: pos.z }, COLORS.gold, 5.5, 0.8);
-        this.fx.goo.burst(pos, COLORS.gold, { n: 16, power: 7, up: 7, size: 0.13 });
-        this.fx.shake.add(0.3);
-      }
+    this._landOn = null;
+    const fused = landing.kind === 'hit';
+    if (fused) {
+      this.sfx.ding();
+      this.fx.rings.pulse({ x: pos.x, y: 0.1, z: pos.z }, COLORS.gold, 5.5, 0.8);
+      this.fx.goo.burst(pos, COLORS.gold, { n: 16, power: 7, up: 7, size: 0.13 });
+      this.fx.shake.add(0.3);
     }
 
     if (perfect) this.arena.spawnTwin(this.owner, pos);
 
     this.bus.onEvent('landed', {
-      owner: this.owner, perfect, pos, dropsLeft: this.dropsLeft, fused,
+      owner: this.owner, perfect, pos, dropsLeft: this.dropsLeft,
+      landing: landing.kind, tier: landing.tier, streak: landing.streak || 0, fused,
     });
     this.body = null;
     this.view = null;
