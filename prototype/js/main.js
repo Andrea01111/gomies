@@ -460,6 +460,9 @@ class App {
     this.drivers.you.reset();
     this.drivers.ai.reset();
     this.brain.reset();
+    // tous les Gomies apparaissent sur le plateau de départ (fall.js)
+    this.drivers.you.stage();
+    this.drivers.ai.stage();
 
     this.scores = { you: 0, ai: 0 };
     this.energy = { you: CFG.energy.start, ai: CFG.energy.start };
@@ -511,6 +514,8 @@ class App {
   }
 
   _updateCountdown(dt) {
+    this.drivers.you.postStep(dt);   // attente animée sur le plateau
+    this.drivers.ai.postStep(dt);
     this._countT -= dt;
     const n = Math.ceil(this._countT);
     if (n !== this._countLast && n >= 1) {
@@ -522,6 +527,7 @@ class App {
       this.hud.announce('GO !', 'big');
       this.sfx.go();
       this.state = 'PLAYING';
+      if (this.tube) this.tube.openGate();
       this.drivers.you.trySpawn();
       this.drivers.ai.trySpawn();
     }
@@ -680,11 +686,17 @@ class App {
         if (owner === 'you') this.hud.hitFlash();
         break;
       case 'landed':
+        if (data.fused) {
+          this.addScore(owner, CFG.score.landFuse, data.pos, 'PILE !', '#FFD84D');
+          if (owner === 'you') this.hud.announce('PILE DESSUS !', 'big', 'fusion d\'atterrissage');
+          else this.hud.announce('IA : PILE DESSUS', 'mid');
+        }
         if (data.perfect) {
           this.stats[owner].perfects++;
           this.energy[owner] = Math.min(CFG.energy.max, this.energy[owner] + CFG.energy.fromPerfect);
           this.addScore(owner, CFG.score.perfectFall, data.pos, 'PARFAITE', '#8BFFB4');
-          if (owner === 'you') this.hud.announce('CHUTE PARFAITE !', 'big', '+3 · GOMIES JUMEAUX');
+          if (data.fused) { /* l'annonce « PILE DESSUS » prime */ }
+          else if (owner === 'you') this.hud.announce('CHUTE PARFAITE !', 'big', '+3 · GOMIES JUMEAUX');
           else this.hud.announce('IA : CHUTE PARFAITE', 'mid');
         }
         break;
@@ -726,7 +738,14 @@ class App {
     const c = CFG.cam;
     const dr = this.drivers.you;
     let px, py, pz, lx, ly, lz, lambda;
-    if (dr.falling && dr.body) {
+    if (dr.onDeck && dr.body) {
+      // PLATEAU DE DÉPART : plan large, on voit tous les Gomies et l'ouverture
+      const b = dr.body.pos;
+      const dy = CFG.tube.top + CFG.tube.deckRise;
+      px = b.x * 0.4; py = dy + 8.5; pz = b.z * 0.4 + 13.5;
+      lx = 0; ly = dy - 0.5; lz = b.z * -0.15;
+      lambda = c.followLerp * 0.6;
+    } else if (dr.falling && dr.body) {
       const b = dr.body.pos;
       const blend = clamp(1 - (b.y - 20) / 75, 0, 1);
       const offY = lerp(c.fallOff.y, c.aimOff.y, blend);
