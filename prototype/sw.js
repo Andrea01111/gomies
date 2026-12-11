@@ -5,7 +5,7 @@
 // Aucun build, aucune dépendance — incrémenter VERSION à chaque
 // livraison pour invalider le cache.
 // ============================================================
-const VERSION = 'gomies-v5';
+const VERSION = 'gomies-v6';
 const CACHE = VERSION + '-cache';
 
 // NB : pas de skipWaiting()/clients.claim() volontairement — le SW
