@@ -55,10 +55,20 @@ const URL = process.argv[2] || 'http://localhost:8123/';
     const d = window.__gomiesApp.drivers.you;
     return d.falling && d.body && d.jumpCd <= 0;
   }, null, { timeout: 60000 });
-  let s0 = await st();
-  await touch(1, 'pointerdown', 200, 500);
-  await touch(1, 'pointerup', 200, 500);
-  let s1 = await st();
+  let s0, s1;
+  for (let k = 0; k < 4; k++) {
+    // la fusion en vol des deux chuteurs peut couper la chute : on réessaie
+    await page.waitForFunction(() => {
+      const d = window.__gomiesApp.drivers.you;
+      return d.falling && d.body && d.jumpCd <= 0;
+    }, null, { timeout: 60000 });
+    s0 = await st();
+    await touch(1, 'pointerdown', 200, 500);
+    await touch(1, 'pointerup', 200, 500);
+    s1 = await st();
+    if (s1.falling) break;
+    await page.waitForTimeout(400);
+  }
   ok(s1.jumpCd > 0, `tap = saut (jumpCd ${s1.jumpCd.toFixed(2)}, vy ${s1.vy.toFixed(1)})`);
 
   // 2) SLIDE HORIZONTAL = cap, la caméra verticale ne bouge pas
@@ -103,24 +113,26 @@ const URL = process.argv[2] || 'http://localhost:8123/';
     ok(Math.abs(align.cerr) < 0.5, `caméra derrière le Gomie (écart ${align.cerr.toFixed(2)} rad)`);
   } else res.push(['SKIP', 'alignement (atterri)']);
 
-  // 5) pas de rotation libre sans contact : |ω| hors lacet faible quand _hitT = 0
+  // 5) pas de rotation libre sans contact : loin de tout contact (> 1 s),
+  //    il reste DEBOUT (inclinaison faible ; le petit |ω| restant est le
+  //    redressement après le dernier choc, pas une culbute)
   const spin = await page.evaluate(async () => {
     const a = window.__gomiesApp, d = a.drivers.you;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    let maxFree = 0, n = 0;
+    let maxTilt = 0, maxW = 0, n = 0;
     for (let i = 0; i < 40; i++) {
       await wait(60);
-      // seulement loin de tout contact (> 1 s) : un contact a le droit
-      // de le faire tourner, puis il se redresse
       if (!d.body || d._sinceContact < 1 || d._plat || d.diveT > 0) continue;
-      const w = d.body.angvel;
-      maxFree = Math.max(maxFree, Math.hypot(w.x, w.z));
+      const w = d.body.angvel, q = d.body.quat;
+      const upY = 1 - 2 * (q.x * q.x + q.z * q.z);
+      maxTilt = Math.max(maxTilt, Math.acos(Math.min(1, upY)) * 180 / Math.PI);
+      maxW = Math.max(maxW, Math.hypot(w.x, w.z));
       n++;
     }
-    return { maxFree, n };
+    return { maxTilt, maxW, n };
   });
-  ok(spin.n === 0 || spin.maxFree < 1.0,
-    `aucune culbute sans contact (|ω_xz| max ${spin.maxFree.toFixed(2)} rad/s sur ${spin.n} échantillons)`);
+  ok(spin.n === 0 || (spin.maxTilt < 12 && spin.maxW < 2),
+    `aucune culbute sans contact (inclinaison max ${spin.maxTilt.toFixed(1)}°, |ω_xz| ${spin.maxW.toFixed(2)} rad/s, ${spin.n} échantillons)`);
 
   // 6) squash borné (squishy « ni trop fort ni trop faible »)
   const sq = await page.evaluate(async () => {

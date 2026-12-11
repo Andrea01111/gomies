@@ -391,7 +391,9 @@ export class FallDriver {
     this.diveCd = Math.max(0, this.diveCd - dt);
     this.jumpCd = Math.max(0, this.jumpCd - dt);
     this._hitT = Math.max(0, this._hitT - dt);
-    this._sinceContact = (this._sinceContact || 0) + dt;
+    // posé sur une plateforme = en contact (les événements Rapier ne
+    // signalent que le DÉBUT d'un contact)
+    this._sinceContact = this._plat ? 0 : (this._sinceContact || 0) + dt;
 
     if (this.state !== 'falling' || !this.body) {
       if (this.owner === 'you') this.sfx.setWind(0);
