@@ -461,6 +461,9 @@ class App {
     this.drivers.you.reset();
     this.drivers.ai.reset();
     this.brain.reset();
+    // tous les Gomies apparaissent sur le plateau de départ (fall.js)
+    this.drivers.you.stage();
+    this.drivers.ai.stage();
 
     this.scores = { you: 0, ai: 0 };
     this.energy = { you: CFG.energy.start, ai: CFG.energy.start };
@@ -512,6 +515,8 @@ class App {
   }
 
   _updateCountdown(dt) {
+    this.drivers.you.postStep(dt);   // attente animée sur le plateau
+    this.drivers.ai.postStep(dt);
     this._countT -= dt;
     const n = Math.ceil(this._countT);
     if (n !== this._countLast && n >= 1) {
@@ -523,6 +528,7 @@ class App {
       this.hud.announce('GO !', 'big');
       this.sfx.go();
       this.state = 'PLAYING';
+      if (this.tube) this.tube.openGate();
       this.drivers.you.trySpawn();
       this.drivers.ai.trySpawn();
     }
@@ -702,9 +708,9 @@ class App {
           this.addScore(owner, CFG.score.precise, data.pos, 'PILE !',
             owner === 'you' ? '#FFE066' : '#FFB0C9');
           if (owner === 'you') {
-            this.hud.announce('PILE ! +1 PALIER', 'big',
+            this.hud.announce('PILE DESSUS ! +1 PALIER', 'big',
               data.streak >= 2 ? `série x${data.streak} — gelée envoyée !` : 'parasite envoyé chez l\'IA');
-          }
+          } else this.hud.announce('IA : PILE DESSUS', 'mid', 'parasite reçu');
         } else if (owner === 'you' && data.landing === 'enemy') {
           this.hud.announce('ÉCRASÉ !', 'mid', 'Gomie adverse repoussé — aucune fusion');
         } else if (owner === 'you' && data.landing === 'pop') {
@@ -716,8 +722,11 @@ class App {
           this.stats[owner].perfects++;
           this.energy[owner] = Math.min(CFG.energy.max, this.energy[owner] + CFG.energy.fromPerfect);
           this.addScore(owner, CFG.score.perfectFall, data.pos, 'PARFAITE', '#8BFFB4');
-          if (owner === 'you') this.hud.announce('CHUTE PARFAITE !', 'big', '+3 · GOMIES JUMEAUX');
-          else this.hud.announce('IA : CHUTE PARFAITE', 'mid');
+          // si fusion d'atterrissage, l'annonce « PILE DESSUS » prime
+          if (!data.fused) {
+            if (owner === 'you') this.hud.announce('CHUTE PARFAITE !', 'big', '+3 · GOMIES JUMEAUX');
+            else this.hud.announce('IA : CHUTE PARFAITE', 'mid');
+          }
         }
         break;
       case 'critical':
@@ -758,7 +767,14 @@ class App {
     const c = CFG.cam;
     const dr = this.drivers.you;
     let px, py, pz, lx, ly, lz, lambda;
-    if (dr.falling && dr.body) {
+    if (dr.onDeck && dr.body) {
+      // PLATEAU DE DÉPART : plan large, on voit tous les Gomies et l'ouverture
+      const b = dr.body.pos;
+      const dy = CFG.tube.top + CFG.tube.deckRise;
+      px = b.x * 0.4; py = dy + 8.5; pz = b.z * 0.4 + 13.5;
+      lx = 0; ly = dy - 0.5; lz = b.z * -0.15;
+      lambda = c.followLerp * 0.6;
+    } else if (dr.falling && dr.body) {
       const b = dr.body.pos;
       const blend = clamp(1 - (b.y - 20) / 75, 0, 1);
       const offY = lerp(c.fallOff.y, c.aimOff.y, blend);
@@ -1035,8 +1051,10 @@ class AutoTest {
     // ---- règles de match v0.2 : 8 chutes × 7 paliers ----
     if (!this._rules) {
       this._rules = true;
+      // le plateau de départ pose déjà le 1er Gomie (état 'ready') : compté
+      const staged = (dr.state === 'ready' || dr.state === 'falling') ? 1 : 0;
       if (CFG.match.fallsPerPlayer === 8 && dr.dropsMax === 8 &&
-          dr.dropsLeft === 8) this.ok('8 lâchers max par joueur (compteur HUD)');
+          dr.dropsLeft + staged === 8) this.ok('8 lâchers max par joueur (compteur HUD)');
       else this.fail('règle des 8 lâchers (' + dr.dropsLeft + '/' + dr.dropsMax + ')');
       if (TIERS.length === 7 && TIERS[FINAL_TIER].name === 'GOMYSSAH') {
         this.ok('7 paliers d évolution, dernier = GOMYSSAH');
@@ -1332,7 +1350,7 @@ class AutoTest {
           app.newMatch();
           const clean = app.state === 'COUNTDOWN' && app.scores.you === 0 && app.scores.ai === 0 &&
             sim.counts('you').total === 0 && sim.counts('ai').total === 0 &&
-            app.drivers.you.dropsLeft === CFG.match.fallsPerPlayer;
+            app.drivers.you.dropsLeft + (app.drivers.you.state === 'ready' ? 1 : 0) === CFG.match.fallsPerPlayer;
           if (clean) this.ok('REJOUER → reset propre (scores 0, arène vide, 8 chutes)');
           else this.fail('REJOUER (état non réinitialisé)');
         } catch (e) { this.fail('REJOUER (exception)'); }

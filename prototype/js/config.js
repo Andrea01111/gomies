@@ -74,8 +74,19 @@ export const CFG = {
     obstacleMinY: 88,       // plus bas obstacle
     obstacleStep: [18, 22], // désencombré : ~10-12 rangées lisibles
     platformStep: [20, 30], // espacement des plateformes PRATICABLES
-    spawnPadR: 2.2,         // demi-largeur du disque de spawn (collider)
-    spawnPadDrop: 1.35      // le Gomie tombe de cette hauteur sur le disque
+    // ---- PLATEAU DE DÉPART au-dessus du tube (v0.4) ----
+    // Anneau suspendu : tous les Gomies y apparaissent (un emplacement
+    // par joueur), puis sautent dans l'ouverture centrale (trappe iris
+    // ouverte au GO). Aucun collider : le Gomie est tenu sur son
+    // emplacement tant qu'il n'a pas sauté.
+    deckRise: 4.0,          // hauteur du plateau au-dessus de tube.top
+    deckR: 8.2,             // rayon extérieur du plateau
+    deckHoleR: 3.1,         // rayon de l'ouverture (trappe)
+    deckSlotR: 5.6,         // rayon des emplacements de départ
+    readyHold: 0.9,         // s sur le plateau avant le saut auto (respawn)
+    hopTime: 0.6,           // durée du saut plateau -> ouverture
+    hopVy: 9.0,
+    bubbles: 260,           // bulles qui remontent dans le tube (décor)
   },
   arena: {
     // ARÈNE DYNAMIQUE : le rayon dépend du nombre de joueurs (voir
@@ -118,6 +129,7 @@ export const CFG = {
     jumpCharge: 0.25,       // maintien max avant un saut plus long
     impactSquash: 0.075,    // squash ∝ vitesse d'impact
     landSquash: 0.045,      // squash ∝ vitesse verticale à l'atterrissage
+    // précision d'atterrissage (chute PILE) : voir CFG.landing (arène v0.4)
   },
   merge: {
     contactMerge: false,   // le CONTACT ne fusionne plus (swipe du joueur)

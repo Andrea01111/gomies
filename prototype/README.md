@@ -50,6 +50,31 @@ rayées**, **fusions bonus**, décor vivant (cascades, montgolfières, îles, dr
   conventions (binaire ou base64) se chargent. `js/pwa.js` reconstruit les
   icônes et le manifest.
 
+## Nouveautés v0.4 — phase de chute
+
+- **Plateau de départ** suspendu au-dessus du tube (anneau rayé façon manège,
+  ampoules, jambes de force sur le bord du verre). Chaque joueur a son
+  **emplacement coloré** ; au compte à rebours **tous les Gomies y apparaissent**
+  (plan large), puis la **trappe iris** s'ouvre au GO et chacun saute vers *son*
+  côté de l'ouverture. À chaque relance, le Gomie réapparaît sur son
+  emplacement et saute seul après `CFG.tube.readyHold` (ou au premier tap).
+- **Atterrir PILE sur un de ses Gomies** (contact par le dessus ou à l'aplomb)
+  déclenche la **fusion automatique** : voir la section arène ci-dessous
+  (`CFG.landing`, annonce « PILE DESSUS ! »). Le marqueur d'atterrissage
+  devient **doré** quand la trajectoire vise une cible.
+- **Récif 100 % corail**, une couleur = une lecture : corail mural et bras
+  rotatifs = dégâts ; **corail-cerveau turquoise** = rebond sans dégâts ;
+  **corail-table menthe** = sûr, on marche dessus. Les deux passages de chaque
+  rangée sont marqués par une **porte lumineuse**. Toutes les pièces sont
+  reliées à la paroi (plus d'objets qui flottent).
+- **Tube lisible** : colonne d'eau qui s'assombrit avec la profondeur,
+  caustiques animées, graduations tous les 12 u, bulles qui remontent. La
+  paroi vue de l'extérieur ne garde que son liseré (la caméra de chute peut
+  sortir du verre).
+- Correctifs : `GLTFLoader.js` était tronqué (le jeu ne démarrait plus),
+  `phys.staticCuboid` plantait avec une rotation nulle, les colliders des
+  plateformes n'étaient jamais retirés entre deux parties.
+
 ## Nouveautés v0.4 — arène « A + D + C » (choix du game owner)
 
 Règle de victoire inchangée : **le premier GOMYSSAH (7e palier) gagne** ; sinon score à 3:00.
@@ -74,8 +99,8 @@ Règle de victoire inchangée : **le premier GOMYSSAH (7e palier) gagne** ; sino
     dessus aussi, sinon il fond au bout de 22 s.
 - **IA** : vise son plus gros Gomie nourrissable en **anticipant le manège** une chute sur
   deux (`CFG.ai.landSkill`), sinon visée décalée (`CFG.ai.landError`). Elle ignore parasites
-  et Gomies englués. Match IA complet observé : 4 chutes pile sur 8, meilleur palier Gomzilla.
-- **Auto-test** : 29 assertions (chute pile, parasite envoyé, série → gelée, raté, manège,
+  et Gomies englués. Match IA complet observé (joueur inactif) : 5 chutes pile sur 7, GOMYSSAH à 2:32.
+- **Auto-test** : 27 à 29 assertions selon que ta chute atterrit avant la fin (chute pile, parasite envoyé, série → gelée, raté, manège,
   gelée bloquante ; fusion bonus et victoire passent désormais par le swipe scripté).
 
 ![Arène v0.4 : gelée et parasites](screenshots/arene-v04-pression.png)
