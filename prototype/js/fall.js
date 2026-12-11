@@ -1,6 +1,12 @@
 // ============================================================
 // GOMIES — fall.js : FallDriver (un par joueur).
-// Spawn en haut du tube (palier DROP_TIER), pilotage horizontal,
+// v0.4 : DÉPART SUR LE PLATEAU au-dessus du tube. Chaque Gomie
+// apparaît sur son emplacement (un par joueur, tous visibles au
+// compte à rebours), puis saute dans l'ouverture centrale (GO, saut
+// auto après CFG.tube.readyHold, ou tap du joueur). PRÉCISION
+// D'ATTERRISSAGE : tomber PILE sur son jumeau (même joueur, même
+// palier) le fusionne automatiquement — relie la chute à l'arène.
+// Palier DROP_TIER, pilotage horizontal,
 // ORIENTATION DEBOUT : aucune rotation gratuite, le Gomie ne tourne
 // sur lui-même QUE sur un choc (couple de contact + redressement
 // amorti, vitesse angulaire plafonnée) — physique réaliste type
@@ -11,13 +17,27 @@
 // RÈGLE : un Gomie n'est JAMAIS éliminé pendant la chute.
 // ============================================================
 import * as THREE from 'three';
-import { CFG, COLORS, TIERS, DROP_TIER } from './config.js';
+import { CFG, COLORS, TIERS, DROP_TIER, FINAL_TIER } from './config.js';
 import { clamp, damp } from './utils.js';
 import { Gomie } from './gomie.js';
 
 const DROP_R = TIERS[DROP_TIER].r * CFG.gomie.hitR;
 const _q = new THREE.Quaternion();
 const _up = new THREE.Vector3();
+
+// ---- plateau de départ (voir tube.js _buildDeck) ----
+export const DECK_Y = () => CFG.tube.top + CFG.tube.deckRise;
+// tous les drivers créés : l'ordre de création = numéro d'emplacement
+const ALL = [];
+// emplacement i sur N : le joueur 0 côté caméra (+Z), les autres répartis
+// emplacements de tous les joueurs (décor du plateau, tube.js)
+export function deckSlotsInfo() {
+  return ALL.map((d, i) => ({ owner: d.owner, ...deckSlot(i, ALL.length) }));
+}
+export function deckSlot(i, n) {
+  const a = Math.PI / 2 + (i / Math.max(1, n)) * Math.PI * 2;
+  return { x: Math.cos(a) * CFG.tube.deckSlotR, z: Math.sin(a) * CFG.tube.deckSlotR, a };
+}
 
 export class FallDriver {
   constructor(phys, scene, owner, deps) {
@@ -31,7 +51,12 @@ export class FallDriver {
     this.marker = deps.marker || null;
     this.bus = deps.bus;
 
-    this.state = 'idle';     // idle | falling | cooldown | exhausted
+    this.state = 'idle';     // idle | ready | falling | cooldown | exhausted
+    this.slot = ALL.length;  // emplacement sur le plateau de départ
+    ALL.push(this);
+    this.readyT = 0;         // temps restant sur le plateau (Infinity = attend le GO)
+    this.hopT = 0;           // saut plateau -> ouverture en cours
+    this._fuseTarget = null; // jumeau touché par le dessus
     this.timer = 0;
     this.body = null;
     this.view = null;
@@ -51,10 +76,21 @@ export class FallDriver {
     this._spinT = 0;
   }
 
-  get falling() { return this.state === 'falling'; }
+  // 'ready' compte comme en chute pour la caméra / le HUD : le Gomie
+  // est déjà « en jeu » sur le plateau.
+  get falling() { return this.state === 'falling' || this.state === 'ready'; }
+  get onDeck() { return this.state === 'ready'; }
 
   // ---------- spawn ----------
+  // Compte à rebours : place le Gomie sur le plateau, il attend le GO.
+  stage() {
+    if (this.state !== 'idle' || this.dropsLeft <= 0) return;
+    this.spawnDrop(true);
+  }
+
   trySpawn() {
+    // GO (ou relance) : un Gomie qui attend sur le plateau saute
+    if (this.state === 'ready') { this.release(); return; }
     if (this.state === 'falling' || this.state === 'cooldown') return;
     if (this.dropsLeft <= 0) { this.state = 'exhausted'; return; }
     const counts = this.arena.counts(this.owner);
@@ -71,18 +107,18 @@ export class FallDriver {
     this.spawnDrop();
   }
 
-  spawnDrop() {
+  // Apparition sur SON emplacement du plateau, debout, immobile.
+  // hold = true : attend le GO (compte à rebours), sinon saute seul
+  // après CFG.tube.readyHold (ou au premier tap du joueur).
+  spawnDrop(hold = false) {
     const r = DROP_R;
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.random() * 1.7;
-    // il apparaît DEBOUT, sans aucune vitesse angulaire
+    const s = deckSlot(this.slot, ALL.length);
+    this._slotPos = { x: s.x, y: DECK_Y() + r + 0.02, z: s.z };
     const body = this.phys.gomieBody({
-      x: Math.cos(a) * d,
-      y: CFG.tube.top + 1.45 + DROP_R + CFG.tube.spawnPadDrop,
-      z: Math.sin(a) * d,
+      x: s.x, y: this._slotPos.y, z: s.z,
       r, mass: 4, damping: 0, angDamping: CFG.fall.angularDamping,
     });
-    body.setVel(0, -2.5, 0);
+    body.setVel(0, 0, 0);
     body.tag = { type: 'fall', owner: this.owner, driver: this };
     body.onHit = (other, impact, normal) => this._onCollide(other, impact, normal);
     this.body = body;
@@ -90,9 +126,15 @@ export class FallDriver {
     this.view = new Gomie(this.scene, this.owner, DROP_TIER);
     this.view.stretch(0.5);
     this.view.root.position.set(body.pos.x, body.pos.y, body.pos.z);
+    // petit « pop » d'apparition sur le plateau
+    this.fx.goo.burst(this._slotPos, this.view.candy, { n: 8, power: 3, up: 3.5, size: 0.1, life: 0.5 });
+    this.fx.rings.pulse({ x: s.x, y: DECK_Y() + 0.05, z: s.z }, this.owner === 'you' ? COLORS.you : COLORS.ai, 1.8, 0.45);
 
     this.dropsLeft = Math.max(0, this.dropsLeft - 1);
-    this.state = 'falling';
+    this.state = 'ready';
+    this.readyT = hold ? Infinity : CFG.tube.readyHold;
+    this.hopT = 0;
+    this._fuseTarget = null;
     this.hp = CFG.fall.hp;
     this.hits = 0;
     this.shieldT = 0;
@@ -108,10 +150,75 @@ export class FallDriver {
     this._plat = null;
     this.jumpCd = 0;
     this._fused = false;
-    this._plat = null;
     this._walkDir = { x: 1, z: 0 };
-    this.jumpCd = 0;
     this.bus.onEvent('spawn', { owner: this.owner, dropsLeft: this.dropsLeft });
+  }
+
+  // Saut du plateau vers l'ouverture centrale (trajectoire calculée pour
+  // arriver au centre en CFG.tube.hopTime). La chute commence ensuite.
+  release() {
+    if (this.state !== 'ready' || !this.body) return false;
+    const T = CFG.tube.hopTime;
+    const p = this._slotPos;
+    // vise SON côté de l'ouverture : deux Gomies qui sautent ensemble ne
+    // se percutent pas (sinon fusion en vol dès le GO)
+    const ds = Math.hypot(p.x, p.z) || 1;
+    const k = 1 - (CFG.tube.deckHoleR * 0.5) / ds;
+    this.body.setPos(p.x, p.y, p.z);
+    this.body.setVel(-p.x * k / T, CFG.tube.hopVy, -p.z * k / T);
+    this._airT = 0;
+    this.state = 'falling';
+    this.hopT = T;
+    this.iframesT = 0.4;
+    this.view && this.view.squashKick(0.6);
+    this.view && this.view.stretch(0.45);
+    this.sfx.boing(0.55);
+    this.bus.onEvent('jump', { owner: this.owner, fromDeck: true });
+    return true;
+  }
+
+  // Sur le plateau : tenu sur son emplacement (aucun collider, la
+  // physique ne le fait pas glisser), animation d'attente.
+  _holdOnDeck(dt) {
+    const b = this.body, p = this._slotPos;
+    b.setPos(p.x, p.y, p.z);
+    b.setVel(0, 0, 0);
+    b.setAngvel(0, 0, 0);
+    b.setQuat({ x: 0, y: 0, z: 0, w: 1 });
+    // trépigne d'impatience : petits sauts sur place
+    const t = (this.view ? this.view._t : 0) + this.slot * 0.37;
+    const bob = Math.max(0, Math.sin(t * 7)) * 0.16;
+    this.view.root.position.set(p.x, p.y + bob, p.z);
+    if (bob === 0 && Math.random() < dt * 2.5) this.view.squashKick(0.12);
+    this.view.tick(dt, { mode: 'arena', vx: 0, vz: 0, vy: 0, grounded: true,
+      quat: { x: 0, y: 0, z: 0, w: 1 } });
+    if (this.readyT !== Infinity) {
+      this.readyT -= dt;
+      if (this.readyT <= 0) this.release();
+    }
+  }
+
+  // Le Gomie qui tombe touche-t-il PILE (par le dessus) un jumeau ?
+  _canLandFuse(g) {
+    if (!g || g.dead || !g.body || !this.body) return false;
+    if (g.owner !== this.owner || g.tier !== DROP_TIER || g.tier >= FINAL_TIER) return false;
+    const a = this.body.pos, b = g.body.pos;
+    const sum = DROP_R + (g.body.r || DROP_R);
+    const dh = Math.hypot(a.x - b.x, a.z - b.z);
+    return a.y - b.y > sum * 0.25 && dh < sum * CFG.fall.landFuseTol;
+  }
+
+  // jumeau visé par la trajectoire actuelle (marqueur doré)
+  _fuseCandidateAt(x, z) {
+    const list = this.arena.gomies || [];
+    const lim = (DROP_R * 2) * CFG.fall.landFuseTol * 1.15;
+    let best = null, bestD = lim;
+    for (const g of list) {
+      if (g.dead || g.owner !== this.owner || g.tier !== DROP_TIER) continue;
+      const d = Math.hypot(g.body.pos.x - x, g.body.pos.z - z);
+      if (d < bestD) { bestD = d; best = g; }
+    }
+    return best;
   }
 
   // couple de contact : le Gomie se retourne / culbute visiblement
@@ -174,6 +281,12 @@ export class FallDriver {
       return;
     }
     if (tag.type === 'gomie') {
+      // PRÉCISION : PILE sur son jumeau = fusion automatique (cœur du jeu)
+      if (this._canLandFuse(tag.g)) {
+        this._fuseTarget = tag.g;
+        this._landQueued = true;
+        return;
+      }
       this.view && this.view.squashKick(sq * 0.6);
       this._flip(normal, f * 0.5);
       if (this.body.pos.y < DROP_R + 3.4) this._landQueued = true;
@@ -274,6 +387,8 @@ export class FallDriver {
   _fuseWith(other, pos) {
     if (!other || this._fused || other._fused) return;
     if (this.state !== 'falling' || other.state !== 'falling') return;
+    // pas pendant le saut du plateau : il faut s'être déjà croisé en chute
+    if (this.hopT > 0 || other.hopT > 0 || this._airT < 1 || other._airT < 1) return;
     this._fused = true;
     other._fused = true;
     const at = { x: pos.x, y: 6, z: pos.z };
@@ -311,6 +426,8 @@ export class FallDriver {
   // Saut : déclenché par le joueur (tap) ou automatiquement en fin de
   // plateforme. Une charge courte augmente légèrement l'impulsion.
   jump(charge = 0, auto = false) {
+    // sur le plateau : le tap fait sauter tout de suite (hors compte à rebours)
+    if (this.state === 'ready') return this.readyT !== Infinity && this.release();
     if (this.state !== 'falling' || !this.body || this.jumpCd > 0) return false;
     this.jumpCd = CFG.fall.jumpCooldown;
     const b = this.body;
@@ -340,7 +457,7 @@ export class FallDriver {
     b.setVel(this._walkDir.x * sp, Math.min(b.vel.y, 0), this._walkDir.z * sp);
     const dx = (b.pos.x - P.x) / P.hx;
     const dz = (b.pos.z - P.z) / P.hz;
-    if (Math.max(Math.abs(dx), Math.abs(dz)) > 0.74) this.jump(0, true);
+    if (Math.hypot(dx, dz) > 0.78) this.jump(0, true);   // plateau rond
     return true;
   }
 
@@ -364,6 +481,8 @@ export class FallDriver {
     this.diveT = Math.max(0, this.diveT - dt);
     this.diveCd = Math.max(0, this.diveCd - dt);
     this.jumpCd = Math.max(0, this.jumpCd - dt);
+    this.hopT = Math.max(0, this.hopT - dt);
+    if (this.state === 'falling') this._airT = (this._airT || 0) + dt;
 
     if (this.state !== 'falling' || !this.body) {
       if (this.owner === 'you') this.sfx.setWind(0);
@@ -372,7 +491,10 @@ export class FallDriver {
     const b = this.body;
     const ix = clamp(input ? input.x : 0, -1, 1);
     const iz = clamp(input ? input.z : 0, -1, 1);
-    if (!this._updateWalk(dt, input)) {
+    // pendant le saut du plateau : trajectoire balistique, pas de pilotage
+    if (this.hopT > 0) {
+      // rien : la vitesse du saut est conservée
+    } else if (!this._updateWalk(dt, input)) {
       const vx = damp(b.vel.x, ix * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
       const vz = damp(b.vel.z, iz * CFG.fall.steerSpeed, CFG.fall.steerLerp, dt);
       b.setVel(vx, b.vel.y, vz);
@@ -399,6 +521,10 @@ export class FallDriver {
   }
 
   postStep(dt) {
+    if (this.state === 'ready' && this.body) {
+      this._holdOnDeck(dt);
+      return;
+    }
     if (this.state === 'falling' && this.body) {
       const b = this.body;
       const p = b.pos;
@@ -412,10 +538,22 @@ export class FallDriver {
       // clamp radial : tube au-dessus de la sortie, arène en dessous
       // (mur mathématique avec rebond crédible)
       const r = DROP_R;
-      const maxD = p.y > CFG.tube.exit
-        ? CFG.tube.radius - r - CFG.fall.minGapWall
-        : CFG.arena.radius - r - 0.15;
+      const deckTop = DECK_Y();
       const d = Math.hypot(p.x, p.z);
+      // au niveau du plateau : hors de l'ouverture, il marche dessus
+      // (saut en cours) ; dans l'ouverture, il ne peut plus en ressortir.
+      const holeIn = CFG.tube.deckHoleR - r - 0.15;
+      if (d > holeIn && p.y < deckTop + r && p.y > deckTop - 1.2) {
+        if (this.hopT > 0 && d > CFG.tube.deckHoleR) {
+          p.y = deckTop + r;
+          if (v.y < 0) v.y = 0;
+        }
+      }
+      const maxD = p.y > deckTop - 1.2 && d < CFG.tube.deckHoleR && this.hopT <= 0
+        ? holeIn
+        : p.y > CFG.tube.exit
+          ? (p.y > deckTop - 1.2 ? CFG.tube.deckR : CFG.tube.radius - r - CFG.fall.minGapWall)
+          : CFG.arena.radius - r - 0.15;
       if (d > maxD) {
         const nx = p.x / d, nz = p.z / d;
         p.x = nx * maxD;
@@ -433,9 +571,9 @@ export class FallDriver {
         }
       }
 
-      // garde-fou altitude (jamais au-dessus du haut du tube)
-      if (p.y > CFG.tube.top + 6) {
-        p.y = CFG.tube.top + 6;
+      // garde-fou altitude (jamais au-dessus du plateau + saut)
+      if (p.y > deckTop + 3) {
+        p.y = deckTop + 3;
         if (v.y > 0) v.y = 0;
       }
 
@@ -497,7 +635,11 @@ export class FallDriver {
         let mz = b.pos.z + v.z * t;
         const md = Math.hypot(mx, mz), lim = CFG.arena.radius - rT;
         if (md > lim) { mx = mx / md * lim; mz = mz / md * lim; }
-        this.marker.set(mx, mz, rT * 2.6, COLORS.you);
+        // trajectoire PILE sur un jumeau : marqueur doré, plus grand
+        const tgt = this._fuseCandidateAt(mx, mz);
+        if (tgt) this.marker.set(mx, mz, rT * 3.6, COLORS.gold);
+        else this.marker.set(mx, mz, rT * 2.6, COLORS.you);
+        this._lockOn = !!tgt;
       }
       return;
     }
@@ -545,10 +687,26 @@ export class FallDriver {
     g.wasAir = true;
     g.candy = this.view.candy;
 
+    // ATTERRISSAGE PILE SUR UN JUMEAU : fusion immédiate (sans swipe)
+    let fused = false;
+    const tgt = this._fuseTarget;
+    this._fuseTarget = null;
+    if (tgt && !tgt.dead) {
+      g.mergeImmunity = 0;
+      tgt.mergeImmunity = 0;
+      fused = this.arena.requestMerge(g, tgt);
+      if (fused) {
+        this.sfx.ding();
+        this.fx.rings.pulse({ x: pos.x, y: 0.1, z: pos.z }, COLORS.gold, 5.5, 0.8);
+        this.fx.goo.burst(pos, COLORS.gold, { n: 16, power: 7, up: 7, size: 0.13 });
+        this.fx.shake.add(0.3);
+      }
+    }
+
     if (perfect) this.arena.spawnTwin(this.owner, pos);
 
     this.bus.onEvent('landed', {
-      owner: this.owner, perfect, pos, dropsLeft: this.dropsLeft,
+      owner: this.owner, perfect, pos, dropsLeft: this.dropsLeft, fused,
     });
     this.body = null;
     this.view = null;
@@ -569,6 +727,9 @@ export class FallDriver {
     if (this.view) { this.view.dispose(); this.view = null; }
     this.state = 'idle';
     this.timer = 0;
+    this.readyT = 0;
+    this.hopT = 0;
+    this._fuseTarget = null;
     this.dropsLeft = CFG.match.fallsPerPlayer;
     this.dropsMax = CFG.match.fallsPerPlayer;
     if (this.owner === 'you') this.sfx.setWind(0);
