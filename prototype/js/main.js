@@ -220,8 +220,8 @@ class App {
 
   _freshStats() {
     return {
-      you: { fusions: 0, perfects: 0, kills: 0, dmg: 0, best: -1, pads: 0, bonus: 0, drops: 0 },
-      ai: { fusions: 0, perfects: 0, kills: 0, dmg: 0, best: -1, pads: 0, bonus: 0, drops: 0 },
+      you: { fusions: 0, perfects: 0, kills: 0, dmg: 0, best: -1, pads: 0, bonus: 0, drops: 0, precise: 0, noise: 0 },
+      ai: { fusions: 0, perfects: 0, kills: 0, dmg: 0, best: -1, pads: 0, bonus: 0, drops: 0, precise: 0, noise: 0 },
     };
   }
 
@@ -237,6 +237,7 @@ class App {
       onEnergy: (owner, amount) => {
         this.energy[owner] = Math.min(CFG.energy.max, this.energy[owner] + amount);
       },
+      onNoise: (victim, kind, pos) => this._onNoise(victim, kind, pos),
     };
   }
 
@@ -610,6 +611,8 @@ class App {
       cell(`${this.scores.you} – ${this.scores.ai}`, 'SCORE FINAL') +
       cell(S.fusions, 'FUSIONS') +
       cell(S.perfects, 'CHUTES PARFAITES') +
+      cell(S.precise, 'CHUTES PILE') +
+      cell(S.noise, 'BRUIT ENVOYÉ') +
       cell(S.kills, 'ÉLIMINATIONS') +
       cell(Math.round(S.dmg), 'DÉGÂTS INFLIGÉS') +
       cell(bestName, 'MEILLEUR PALIER')
@@ -670,6 +673,19 @@ class App {
       'BONUS', owner === 'you' ? '#FFE066' : '#FFB0C9');
   }
 
+  // PRESSION (C) : du bruit arrive chez la victime
+  _onNoise(victim, kind, pos) {
+    const sender = victim === 'you' ? 'ai' : 'you';
+    this.stats[sender].noise++;
+    const label = kind === 'jelly' ? 'GELÉE' : 'PARASITE';
+    this.hud.popupAt(new THREE.Vector3(pos.x, pos.y + 1, pos.z), this.cam,
+      label, victim === 'you' ? '#B6FF7A' : '#FFB0C9');
+    if (victim === 'you') {
+      this.hud.announce(kind === 'jelly' ? 'GELÉE !' : 'PARASITE !', 'mid',
+        kind === 'jelly' ? 'tes Gomies englués ne fusionnent plus' : 'fusionne à côté pour le faire éclater');
+    }
+  }
+
   _onDriverEvent(owner, type, data) {
     switch (type) {
       case 'spawn':
@@ -680,6 +696,22 @@ class App {
         if (owner === 'you') this.hud.hitFlash();
         break;
       case 'landed':
+        // ARÈNE v0.4 : la précision d'atterrissage compte
+        if (data.landing === 'hit') {
+          this.stats[owner].precise++;
+          this.addScore(owner, CFG.score.precise, data.pos, 'PILE !',
+            owner === 'you' ? '#FFE066' : '#FFB0C9');
+          if (owner === 'you') {
+            this.hud.announce('PILE ! +1 PALIER', 'big',
+              data.streak >= 2 ? `série x${data.streak} — gelée envoyée !` : 'parasite envoyé chez l\'IA');
+          }
+        } else if (owner === 'you' && data.landing === 'enemy') {
+          this.hud.announce('ÉCRASÉ !', 'mid', 'Gomie adverse repoussé — aucune fusion');
+        } else if (owner === 'you' && data.landing === 'pop') {
+          this.hud.announce('PARASITE ÉCLATÉ', 'mid');
+        } else if (owner === 'you' && data.landing === 'blocked') {
+          this.hud.announce('ENGLUÉ', 'mid', 'la gelée amortit ta chute');
+        }
         if (data.perfect) {
           this.stats[owner].perfects++;
           this.energy[owner] = Math.min(CFG.energy.max, this.energy[owner] + CFG.energy.fromPerfect);
@@ -1169,11 +1201,16 @@ class AutoTest {
       const orig = Math.random;
       Math.random = () => 0.01;
       this._bonusRestore = () => { Math.random = orig; this._bonusRestore = null; };
-      sim.spawn('you', 3, { x: -7, y: 1.9, z: 7 });
-      sim.spawn('you', 3, { x: -7.2, y: 2.2, z: 7.1 });
+      this._bonusPair = [
+        sim.spawn('you', 3, { x: -7, y: 1.9, z: 7 }),
+        sim.spawn('you', 3, { x: -7.2, y: 2.2, z: 7.1 }),
+      ];
       this.say('double tier 3 lâché → fusion bonus attendue');
     }
     if (this._bonusStarted && !this._bonusSeen) {
+      // le contact ne fusionne plus : le test fait le swipe (requestMerge)
+      const bp = this._bonusPair;
+      if (bp && T >= 4.0 && !bp[0].dead && !bp[1].dead) sim.requestMerge(bp[0], bp[1]);
       if (app.stats.you.bonus > this._bonusBase) {
         this._bonusSeen = true;
         if (this._bonusRestore) this._bonusRestore();
@@ -1185,14 +1222,104 @@ class AutoTest {
       }
     }
 
+    // ---- ARÈNE v0.4 (A + D + C) : chute pile, pression, manège ----
+    if (!this._v4Started && T >= 5.0) {
+      this._v4Started = true;
+      this._v4Enemy = sim.spawn('ai', 1, { x: -5, y: 1.2, z: -6 });
+      this._v4Target = sim.spawn('you', 2, { x: 6, y: 1.5, z: -6 });
+      this._v4Tan = 0; this._v4TanN = 0;
+      this.say('cible palier 2 posée → chutes pile attendues');
+    }
+    if (this._v4Started && !this._v4Done) {
+      // manège : vitesse tangentielle moyenne dans le sens courant
+      const dir = Math.sign(Math.sin(T * Math.PI / CFG.carousel.reverseEvery)) || 1;
+      for (const g of sim.gomies) {
+        if (g.dead || g.parasite) continue;
+        const p = g.body.pos, rd = Math.hypot(p.x, p.z);
+        if (rd < 1) continue;
+        this._v4Tan += ((-p.z * g.body.vel.x + p.x * g.body.vel.z) / rd) * dir;
+        this._v4TanN++;
+      }
+    }
+    if (this._v4Started && !this._v4Hit && T >= 5.8) {
+      this._v4Hit = true;
+      const t = this._v4Target;
+      const aiPara0 = sim.counts('ai').parasites;
+      const drop = sim.spawn('you', 0, { x: t.body.pos.x, y: 3, z: t.body.pos.z });
+      const res = sim.resolveLanding(drop, t);
+      const fed = sim.gomies.find(g => !g.dead && !g.parasite && g.owner === 'you' && g.tier === 3 &&
+        Math.hypot(g.body.pos.x - 6, g.body.pos.z + 6) < 4);
+      if (res.kind === 'hit' && res.tier === 3 && fed) this.ok('chute PILE sur ton Gomie → +1 palier (Gomie → Gomax)');
+      else this.fail('chute pile (' + res.kind + ', palier ' + res.tier + ')');
+      if (sim.counts('ai').parasites > aiPara0) this.ok('pression : chute pile → parasite envoyé chez l IA');
+      else this.fail('pression : aucun parasite envoyé');
+      this._v4Fed = fed;
+    }
+    if (this._v4Hit && !this._v4Streak && T >= 6.6) {
+      this._v4Streak = true;
+      const t = this._v4Fed;
+      if (t && !t.dead) {
+        const drop = sim.spawn('you', 0, { x: t.body.pos.x, y: 3, z: t.body.pos.z });
+        const res = sim.resolveLanding(drop, null);   // sans collision : détection sous la chute
+        const jelly = sim.pressure.jellies.some(j => j.owner === 'ai');
+        if (res.kind === 'hit' && res.streak === 2 && jelly) this.ok('série de 2 chutes pile → gelée chez l IA');
+        else this.fail('série pile (' + res.kind + ', série ' + res.streak + ', gelée ' + jelly + ')');
+      } else this.fail('série pile (cible perdue)');
+      // miss : loin de tout → rien, petite flaque chez soi, série remise à 0
+      const drop2 = sim.spawn('you', 0, { x: -9.5, y: 1, z: 0.5 });
+      for (const g of sim.gomies) {
+        if (g !== drop2 && !g.dead && Math.hypot(g.body.pos.x + 9.5, g.body.pos.z - 0.5) < 3) sim._remove(g);
+      }
+      const r2 = sim.resolveLanding(drop2, null);
+      if (r2.kind === 'miss' && !drop2.dead && drop2.tier === 0 && sim.streak.you === 0) {
+        this.ok('chute à côté → aucune fusion, série remise à zéro');
+      } else this.fail('chute à côté (' + r2.kind + ')');
+      // nettoyage (budget draw calls du test de victoire)
+      for (const g of sim.gomies) {
+        if (!g.dead && g.owner === 'you' && g.tier >= 3 && g.tier < FINAL_TIER - 1) sim._remove(g);
+      }
+      if (!drop2.dead) sim._remove(drop2);
+    }
+    if (this._v4Streak && !this._v4Done && T >= 8.5) {
+      this._v4Done = true;
+      const mean = this._v4TanN ? this._v4Tan / this._v4TanN : 0;
+      if (mean > 0.12) this.ok(`manège : les cibles tournent (${mean.toFixed(2)} u/s tangentiel)`);
+      else this.fail('manège immobile (' + mean.toFixed(2) + ' u/s)');
+      // gelée : un Gomie englué ne fusionne plus
+      const a = sim.spawn('ai', 1, { x: -5.6, y: 1.2, z: -6.3 });
+      a.mergeImmunity = 0;
+      const e = this._v4Enemy;
+      if (e && !e.dead) {
+        e.mergeImmunity = 0;
+        sim.pressure.jellyAt('ai', e.body.pos.x, e.body.pos.z, 3, 3);
+        a.jelly = e.jelly = sim.pressure.inJelly(e);
+        const merged = sim.requestMerge(a, e);
+        if (!merged && e.jelly) this.ok('gelée : les Gomies englués ne fusionnent plus');
+        else this.fail('gelée sans effet');
+      } else this.skip('gelée (Gomie IA perdu)');
+      sim._remove(a);
+      // nettoyage : bruit et Gomies du test (budget draw calls)
+      if (e && !e.dead) sim._remove(e);
+      for (const g of sim.gomies) if (!g.dead && g.parasite) sim.pressure.pop(g, true);
+      sim.pressure.reset();
+    }
+
     // ---- victoire : deux Gomzilla (palier 5) → GOMYSSAH (palier 6) ----
     // la victoire attend l'atterrissage du joueur (assertion couverte) ;
     // filet de sécurité si le tube le bloque.
     if (!this._winStarted && ((this._s3 && T >= 11) || T >= 16)) {
       this._winStarted = true;
-      sim.spawn('you', FINAL_TIER - 1, { x: 0, y: 2.1, z: 5 });
-      sim.spawn('you', FINAL_TIER - 1, { x: 0.2, y: 5.2, z: 5.1 }); // tombe sur le premier → pile
+      this._winPair = [
+        sim.spawn('you', FINAL_TIER - 1, { x: 0, y: 2.1, z: 5 }),
+        sim.spawn('you', FINAL_TIER - 1, { x: 0.2, y: 5.2, z: 5.1 }), // tombe sur le premier → pile
+      ];
+      this._winT = T;
       this.say('double Gomzilla lâché → GOMYSSAH attendu');
+    }
+    // le contact ne fusionne plus : swipe scripté une fois l'immunité passée
+    if (this._winPair && T >= this._winT + 0.9 && st === 'PLAYING') {
+      const [a, b] = this._winPair;
+      if (!a.dead && !b.dead) sim.requestMerge(a, b);
     }
     if (this._winStarted && st === 'END' && !this._endSeen) {
       this._endSeen = true;

@@ -4,6 +4,9 @@
 // fuite des bumpers/plateformes, bruit + proba d'erreur),
 // visée de fusion en phase d'atterrissage, pulls d'arène,
 // sorts selon la situation.
+// v0.4 : vise PILE un de ses Gomies (cible mobile : anticipe le
+// manège avec CFG.ai.landSkill, sinon visée décalée), ignore les
+// parasites et les Gomies englués.
 // ============================================================
 import { CFG, TIERS } from './config.js';
 import { Rng, clamp, angleDelta } from './utils.js';
@@ -23,6 +26,8 @@ export class AIBrain {
     this._dragT = 3.5;
     this._pull = null;             // { a, b, t }
     this._noiseSeed = this.rng.range(0, 100);
+    this._aimBody = null;          // chute pour laquelle la visée a été tirée
+    this._aimErr = { x: 0, z: 0 };
     this._t = 0;
   }
 
@@ -81,7 +86,7 @@ export class AIBrain {
 
   // paire de Gomies IA de même palier la plus proche
   _findPair() {
-    const list = this.arena.gomies.filter(g => !g.dead && g.owner === 'ai');
+    const list = this.arena.gomies.filter(g => !g.dead && !g.parasite && !g.jelly && g.owner === 'ai');
     let best = null, bd = Infinity;
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
@@ -102,7 +107,7 @@ export class AIBrain {
 
     // ---- phase de visée : atterrir près d'un Gomie de même palier ----
     if (y < CFG.tube.exit + 25) {
-      const target = this._fusionSpot();
+      const target = this._fusionSpot(y, vy);
       this._target = { x: target.x, z: target.z };
       if (this.driver.hp > 70 && this.rng.next() < CFG.ai.skill * 0.35) {
         this.driver.dive();
@@ -164,23 +169,35 @@ export class AIBrain {
     };
   }
 
-  // atterrir près de son plus petit compte de palier identique (fusion)
-  _fusionSpot() {
-    const counts = this.arena.counts('ai');
-    let bestTier = -1, bestCount = 0;
-    for (let t = 0; t < TIERS.length - 1; t++) {
-      if (counts.tiers[t] > 0 && counts.tiers[t] >= bestCount) { bestCount = counts.tiers[t]; bestTier = t; }
-    }
-    if (bestTier < 0) return { x: 0, z: 0 };
-    // le plus proche de la sortie du tube (centre)
-    let best = null, bd = Infinity;
+  // CHUTE PILE (D) : viser son plus gros Gomie nourrissable (le plus
+  // proche de GOMYSSAH, et la plus grosse cible), en anticipant le
+  // manège. Une visée « ratée » est tirée UNE fois par chute.
+  _fusionSpot(y = 0, vy = 0) {
+    let best = null, score = -Infinity;
     for (const g of this.arena.gomies) {
-      if (g.dead || g.owner !== 'ai' || g.tier !== bestTier) continue;
-      const d = g.body.pos.x * g.body.pos.x + g.body.pos.z * g.body.pos.z;
-      if (d < bd) { bd = d; best = g; }
+      if (g.dead || g.owner !== 'ai' || !this.arena.canFeed(g)) continue;
+      const d = Math.hypot(g.body.pos.x, g.body.pos.z);
+      const s = g.tier * 3 - d * 0.15;
+      if (s > score) { score = s; best = g; }
     }
     if (!best) return { x: 0, z: 0 };
-    return { x: best.body.pos.x, z: best.body.pos.z };
+    const body = this.driver.body;
+    if (body !== this._aimBody) {
+      this._aimBody = body;
+      if (this.rng.next() < CFG.ai.landSkill) this._aimErr = { x: 0, z: 0, lead: 1 };
+      else {
+        const a = this.rng.range(0, Math.PI * 2);
+        const e = this.rng.range(CFG.ai.landError[0], CFG.ai.landError[1]);
+        this._aimErr = { x: Math.cos(a) * e, z: Math.sin(a) * e, lead: 0.3 };
+      }
+    }
+    // anticipation : position de la cible au moment de l'impact
+    const tImpact = clamp(y / Math.max(8, vy), 0, 3);
+    const v = best.body.vel;
+    return {
+      x: best.body.pos.x + v.x * tImpact * this._aimErr.lead + this._aimErr.x,
+      z: best.body.pos.z + v.z * tImpact * this._aimErr.lead + this._aimErr.z,
+    };
   }
 
   _considerSpells() {
@@ -211,7 +228,7 @@ export class AIBrain {
   _threatened() {
     let aiEvo = null;
     for (const g of this.arena.gomies) {
-      if (!g.dead && g.owner === 'ai' && g.tier >= 2) { aiEvo = g; break; }
+      if (!g.dead && !g.parasite && g.owner === 'ai' && g.tier >= 2) { aiEvo = g; break; }
     }
     if (!aiEvo) return false;
     for (const g of this.arena.gomies) {

@@ -136,6 +136,47 @@ export const CFG = {
     dmgFactor: 1.6,
     energyGain: 18,
   },
+  // ============================================================
+  // ARÈNE v0.4 — mélange A + D + C (validé par le game owner)
+  // A) cuvette PARTAGÉE : les deux camps se mélangent, chaque Gomie
+  //    porte la couleur de son propriétaire, seules les fusions entre
+  //    Gomies du même camp comptent.
+  // D) CIBLE MOBILE : la cuvette tourne comme un manège, et une chute
+  //    PILE sur un de ses Gomies le fait monter d'un palier. À côté : rien.
+  // C) PRESSION TETRIS : chaque chute pile (et chaque grosse fusion)
+  //    envoie du bruit chez l'adversaire (parasites, gelée).
+  // Victoire : le premier GOMYSSAH (7e palier) gagne.
+  // ============================================================
+  landing: {
+    tolerance: 0.55,        // marge (u) ajoutée aux deux rayons physiques pour un « pile »
+    anyTier: true,          // pile sur N'IMPORTE quel Gomie à soi → +1 palier ; false = même palier seulement
+    maxFeedTier: 6,         // palier max qu'une chute peut créer (6 = GOMYSSAH autorisé)
+    enemyPush: 9,           // chute sur un Gomie adverse : il est repoussé (pas de fusion)
+    missJelly: true,        // un raté laisse une petite flaque qui englue TES Gomies
+    missJellyR: 1.6,
+    missJellyLife: 4.5,
+  },
+  carousel: {
+    speed: 1.9,             // vitesse tangentielle (u/s) au bord du fond plat
+    inner: 0.35,            // fraction de la vitesse au centre (la cible bouge partout)
+    reverseEvery: 24,       // s : le manège ralentit puis change de sens
+  },
+  pressure: {
+    perPreciseHit: 1,       // parasites envoyés par chute pile
+    streakJelly: 2,         // toutes les N chutes pile d'affilée : + une flaque de gelée
+    mergeSendMinTier: 3,    // une fusion qui crée ce palier ou plus envoie 1 parasite
+    parasiteMax: 4,         // par victime ; au-delà le bruit devient de la gelée
+    parasiteLife: 22,       // s avant qu'un parasite fonde seul
+    parasiteScale: 0.8,    // taille relative au P'tit Gom
+    parasitePull: 3.2,      // attirance vers le plus gros Gomie de la victime (il le colle)
+    parasiteColor: 0x6B5E86,
+    popRadius: 4.5,         // une fusion de la victime fait éclater ses parasites dans ce rayon
+    jellyRadius: 2.6,
+    jellyLife: 9,
+    jellyMax: 4,            // flaques simultanées (perf)
+    jellySpeed: 0.6,        // vitesse max d'un Gomie englué
+    jellyColor: 0x8CFF3C,
+  },
   wander: {
     speed: 1.1,             // vitesse d'errance de base
     groupPull: 3.4,         // attraction même palier même propriétaire (regroupement visible)
@@ -166,6 +207,7 @@ export const CFG = {
     perfectFall: 3,
     twinBonus: 0,           // les jumeaux sont déjà un bonus de tempo
     destroyEnemy: 3,
+    precise: 2,             // bonus d'une chute pile (en plus des points du palier créé)
     pad: 2,                 // points par tick de pad bonus
     padTick: 1.1,           // s entre deux ticks de pad
   },
@@ -189,6 +231,8 @@ export const CFG = {
     drift: 0.55,
     dragEvery: 4.5,        // s entre deux manipulations d'arène
     skill: 0.85,           // 0..1 précision du pilotage
+    landSkill: 0.5,        // proba de viser juste (anticipe la cible mobile) ; sinon erreur
+    landError: [1.2, 2.8], // u : écart d'une visée ratée
   },
   cam: {
     fallOff: { y: 5.6, z: 7.6 },

@@ -45,6 +45,7 @@ export class FallDriver {
     this.dropsLeft = CFG.match.fallsPerPlayer;
     this.dropsMax = CFG.match.fallsPerPlayer;
     this._landQueued = false;
+    this._landOn = null;     // Gomie d'arène percuté à l'atterrissage (chute pile)
     this._critical = false;
     this._trailT = 0;
     this._lastCapAnn = 0;
@@ -101,6 +102,7 @@ export class FallDriver {
     this.diveCd = 0;
     this.iframesT = 0.2;
     this._landQueued = false;
+    this._landOn = null;     // Gomie d'arène percuté à l'atterrissage (chute pile)
     this._critical = false;
     this._stuckY0 = undefined;
     this._stuckTime = 0;
@@ -176,7 +178,10 @@ export class FallDriver {
     if (tag.type === 'gomie') {
       this.view && this.view.squashKick(sq * 0.6);
       this._flip(normal, f * 0.5);
-      if (this.body.pos.y < DROP_R + 3.4) this._landQueued = true;
+      if (this.body.pos.y < DROP_R + 3.4) {
+        this._landQueued = true;
+        if (tag.g && !this._landOn) this._landOn = tag.g;
+      }
       else this.sfx.boing(0.55);
       return;
     }
@@ -497,7 +502,10 @@ export class FallDriver {
         let mz = b.pos.z + v.z * t;
         const md = Math.hypot(mx, mz), lim = CFG.arena.radius - rT;
         if (md > lim) { mx = mx / md * lim; mz = mz / md * lim; }
-        this.marker.set(mx, mz, rT * 2.6, COLORS.you);
+        // doré = la chute tombera PILE sur un de tes Gomies (+1 palier)
+        const tgt = this.arena.targetAt('you', mx, mz, rT);
+        const onTarget = tgt && this.arena.canFeed(tgt);
+        this.marker.set(mx, mz, rT * 2.6, onTarget ? COLORS.gold : COLORS.you);
       }
       return;
     }
@@ -541,14 +549,15 @@ export class FallDriver {
 
     this.view.setShield(false);
     this.view.setHp(1);
-    const g = this.arena.register(b, this.view, this.owner, DROP_TIER);
-    g.wasAir = true;
-    g.candy = this.view.candy;
+    // ARÈNE v0.4 : chute PILE sur un de ses Gomies = +1 palier (arenaSim)
+    const landing = this.arena.landDrop(b, this.view, this.owner, this._landOn);
+    this._landOn = null;
 
     if (perfect) this.arena.spawnTwin(this.owner, pos);
 
     this.bus.onEvent('landed', {
       owner: this.owner, perfect, pos, dropsLeft: this.dropsLeft,
+      landing: landing.kind, tier: landing.tier, streak: landing.streak || 0,
     });
     this.body = null;
     this.view = null;
