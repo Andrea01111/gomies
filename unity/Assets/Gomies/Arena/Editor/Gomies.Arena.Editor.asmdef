@@ -1,0 +1,22 @@
+{
+  "name": "Gomies.Arena.Editor",
+  "rootNamespace": "Gomies.Arena.Editor",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Rendering",
+    "Gomies.Arena.Core",
+    "Gomies.Arena"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
