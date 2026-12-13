@@ -140,6 +140,23 @@ namespace Gomies.Character.Tests
         }
 
         [UnityTest]
+        public IEnumerator View_ChildOfTumblingBody_KeepsRingsFlat_AndSpinsWithBody()
+        {
+            var c = NewGomie(new Vector3(0, 300, 0), autoStep: false);
+            var v = GomieView.Create(Owner.You, 0, 0, c.transform);
+            c.Body.angularVelocity = new Vector3(4f, 1f, 3f);
+            for (int i = 0; i < 30; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                v.Tick(Time.fixedDeltaTime, c.FallAnimState());
+            }
+            yield return null;   // LateUpdate
+            Assert.Greater(Quaternion.Dot(v.Root.rotation, Quaternion.identity) * Quaternion.Dot(v.Root.rotation, Quaternion.identity), 0.9999f);
+            Assert.Less(Vector3.Distance(v.Root.position, c.transform.position), 1e-3f);
+            Assert.Less(Quaternion.Angle(v.Root.GetChild(0).rotation, c.transform.rotation), 0.5f);
+        }
+
+        [UnityTest]
         public IEnumerator Services_AreRegistered()
         {
             yield return null;

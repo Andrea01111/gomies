@@ -267,9 +267,21 @@ namespace Gomies.Character
             _squash.localScale = new Vector3(_r * sxz, _r * sy, _r * sxz);
         }
 
+        Quaternion _bodyRot = Quaternion.identity;
+        Transform _parent;
+        bool _parentIsBody;
+
+        // Rendu : la vue peut être enfant du Rigidbody (arène) ou suivre un corps
+        // (chute). Les anneaux restent à plat et Spin prend la rotation INTERPOLÉE
+        // du corps quand il est le parent (sinon la dernière reçue par Tick).
         void LateUpdate()
         {
             if (followTarget != null) transform.position = followTarget.position;
+            var parent = transform.parent;
+            if (parent != _parent) { _parent = parent; _parentIsBody = parent != null && parent.GetComponent<Rigidbody>() != null; }
+            bool parentIsBody = _parentIsBody;
+            transform.rotation = Quaternion.identity;
+            _spin.rotation = parentIsBody ? parent.rotation : _bodyRot;
         }
 
         // ============================================================
@@ -291,6 +303,7 @@ namespace Gomies.Character
             Quaternion q = s.Rotation;
             if (q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f) q = Quaternion.identity;
             _spin.rotation = q;
+            _bodyRot = q;
 
             // vitesse horizontale dans le repère du corps (glTF)
             Quaternion qi = GltfSpace.Conjugate(q);
