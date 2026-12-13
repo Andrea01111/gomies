@@ -38,8 +38,11 @@ namespace Gomies.Character
         public static Vector3 Forward(float heading) => new Vector3(-Mathf.Sin(heading), 0f, -Mathf.Cos(heading));
 
         /// <summary>Rotation debout qui fait face au cap (face du modèle = +Z local).</summary>
-        public static Quaternion FacingRotation(float heading) =>
-            Quaternion.AngleAxis((heading + Mathf.PI) * Mathf.Rad2Deg, Vector3.up);
+        public static Quaternion FacingRotation(float heading)
+        {
+            float h = (heading + Mathf.PI) * 0.5f;   // = Quaternion.AngleAxis(cap + π, up), sans appel natif
+            return new Quaternion(0f, Mathf.Sin(h), 0f, Mathf.Cos(h));
+        }
 
         /// <summary>Cap qui regarde dans le sens d'une vitesse horizontale (IA : « regarde là où elle va »).</summary>
         public static float HeadingFromVelocity(Vector3 v) => Mathf.Atan2(-v.x, -v.z);

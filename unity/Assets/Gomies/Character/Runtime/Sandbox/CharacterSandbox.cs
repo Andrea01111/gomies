@@ -11,6 +11,7 @@
 // éprouver la physique, les gestes et la vue.
 // ============================================================
 using Gomies.Core;
+using Gomies.Rendering;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -24,6 +25,8 @@ namespace Gomies.Character
         public bool spawnAi = true;
         [Tooltip("Applique gravité -30 et pas fixe 1/120 si GameBootstrap est absent.")]
         public bool applyPhysicsSettings = true;
+        [Tooltip("Facultatif : bibliothèque de modèles (sinon capsule de secours si aucune n'est active).")]
+        public ModelLibrary library;
 
         PlayerFallInput _input;
         Pilot _you, _ai;
@@ -48,11 +51,19 @@ namespace Gomies.Character
                 Physics.gravity = new Vector3(0f, -30f, 0f);
                 Time.fixedDeltaTime = 1f / 120f;
             }
+            if (library != null && ModelLibrary.Active == null) library.Activate();
             BuildLevel();
             _input = new GameObject("PlayerFallInput").AddComponent<PlayerFallInput>();
             _grab = CharacterServices.Grab ?? new GrabSystem(GomieTuning.Default.grab, GomieTuning.Default.fall);
             _you = Spawn(Owner.You, new Vector3(-1.2f, dropHeight, 0f));
+            _input.target = _you.motor.transform;
             if (spawnAi) _ai = Spawn(Owner.Ai, new Vector3(1.2f, dropHeight + 1f, 0f));
+            if (CameraRig.Instance != null)
+            {
+                _input.Mode = CameraMode.Fall;
+                CameraRig.Instance.SetTarget(_input, true);
+                return;
+            }
             _cam = Camera.main;
             if (_cam == null)
             {
@@ -60,7 +71,6 @@ namespace Gomies.Character
                 _cam.tag = "MainCamera";
             }
             _cam.fieldOfView = 62f;
-            _input.target = _you.motor.transform;
         }
 
         Pilot Spawn(Owner owner, Vector3 pos, Pilot p = null)

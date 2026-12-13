@@ -9,6 +9,7 @@
 // Toutes les valeurs de sortie sont dans le repère glTF (mêmes signes
 // que le prototype) : GomieView les convertit avec GltfSpace.
 // ============================================================
+using Gomies.Core;
 using UnityEngine;
 
 namespace Gomies.Character
