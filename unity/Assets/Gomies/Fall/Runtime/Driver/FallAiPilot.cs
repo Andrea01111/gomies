@@ -43,7 +43,7 @@ namespace Gomies.Fall
         public float Heading => _driver.Heading;   // l'IA regarde où elle va (AutoHeading)
         public bool ConsumeJump(out float charge) { charge = 0f; return false; }
         public bool ConsumeDive() { bool d = _wantDive; _wantDive = false; return d; }
-        public bool ConsumeGrab() => false;         // la prise de l'IA est gérée par GrabSystem
+        public bool ConsumeGrab() => false;         // la prise de l IA est gérée par IGrabService (Character)
 
         public void Update(float dt)
         {

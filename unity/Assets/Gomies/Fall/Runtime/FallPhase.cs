@@ -2,13 +2,14 @@
 // GOMIES — FallPhase : orchestre la phase de chute (partie chute de
 // prototype/js/main.js). Construit le tube seedé, crée un FallDriver
 // par camp (emplacement 0 = joueur, côté caméra), branche l'entrée du
-// joueur, le pilote IA et la prise, et cadence les drivers autour du
+// joueur, le pilote IA et le bouton Attraper, et cadence les drivers autour du
 // pas physique : PreStep dans FixedUpdate, PostStep après la
 // simulation et les collisions (WaitForFixedUpdate).
 //
 // Dépendances trouvées dans Services (Gomies.Core) :
 //   IArenaLanding (Arena), IFallMotorFactory + IGomieViewFactory
-//   (Character), IFallInput (entrée du joueur, Character).
+//   (Character), IFallInput (entrée du joueur, Character),
+//   IGrabService (Attraper, Character, optionnel).
 // Si l'une manque et que useFallbacks est coché, les remplaçants du
 // dossier Sandbox prennent le relais (test de la chute seule).
 // ============================================================
@@ -37,7 +38,8 @@ namespace Gomies.Fall
         public FallDriver You { get; private set; }
         public FallDriver Ai { get; private set; }
         public IReadOnlyList<FallDriver> Drivers => _drivers;
-        public GrabSystem Grab { get; private set; }
+        /// <summary>Service Attraper (module Character), null s'il est absent.</summary>
+        public IGrabService Grab { get; private set; }
         public bool Running { get; private set; }
         /// <summary>Plus aucun lâcher et plus personne en chute : la partie est 100 % arène.</summary>
         public bool AllExhausted
@@ -83,6 +85,8 @@ namespace Gomies.Fall
 
             if (useFallbacks) FallFallbacks.EnsureRegistered(cfg);
             Services.TryGet<IArenaLanding>(out var arena);
+            Services.TryGet<IGrabService>(out var grab);
+            Grab = grab;
             if (!Services.TryGet<IFallMotorFactory>(out var motors) || !Services.TryGet<IGomieViewFactory>(out var views))
             {
                 Debug.LogError("[Gomies.Fall] IFallMotorFactory / IGomieViewFactory absents de Services (module Character) et useFallbacks décoché.");
@@ -93,13 +97,13 @@ namespace Gomies.Fall
             var deps = new FallDriver.Deps
             {
                 cfg = cfg, arena = arena, motors = motors, views = views,
-                viewParent = transform, marker = marker, slotCount = () => owners.Length,
+                viewParent = transform, marker = marker, grab = grab, slotCount = () => owners.Length,
             };
             You = new FallDriver(Owner.You, 0, true, deps);
             Ai = new FallDriver(Owner.Ai, 1, false, new FallDriver.Deps
             {
                 cfg = cfg, arena = arena, motors = motors, views = views,
-                viewParent = transform, slotCount = () => owners.Length,
+                viewParent = transform, grab = grab, slotCount = () => owners.Length,
             });
             You.Other = Ai;
             Ai.Other = You;
@@ -115,10 +119,11 @@ namespace Gomies.Fall
             _aiPilot.SetTube(tube);
             _inputs[You] = _playerInput;
             _inputs[Ai] = _aiPilot;
-            Grab = new GrabSystem(cfg, You, Ai);
+            if (grab != null) { grab.Grabbed += OnGrabbed; grab.Released += OnReleased; }
 
             foreach (var d in _drivers) d.Stage();
             Running = true;
+            _camMode = CameraMode.Arena;
             _post = StartCoroutine(PostPhysics());
         }
 
@@ -136,7 +141,7 @@ namespace Gomies.Fall
             Running = false;
             if (_post != null) StopCoroutine(_post);
             _post = null;
-            Grab?.Reset();
+            if (Grab != null) { Grab.Grabbed -= OnGrabbed; Grab.Released -= OnReleased; Grab.ResetAll(); }
             foreach (var d in _drivers) { d.Event -= Forward; d.Reset(); }
             _drivers.Clear();
             _inputs.Clear();
@@ -144,7 +149,30 @@ namespace Gomies.Fall
             if (marker) marker.Hide();
         }
 
-        void Forward(FallEvent e) => Event?.Invoke(e);
+        CameraMode _camMode = CameraMode.Arena;
+
+        void Forward(FallEvent e)
+        {
+            // nouveau lâcher du joueur : la caméra repart de derrière le Gomie
+            if (e.Kind == FallEventKind.Spawn && e.Owner == Owner.You && _playerInput is IFallCameraControl cam && You.Body)
+                cam.ResetFall(You.Body.transform);
+            Event?.Invoke(e);
+        }
+
+        // Deck sur le plateau, Fall dès le saut (main.js _updateCamera)
+        void UpdateCameraMode()
+        {
+            if (!(_playerInput is IFallCameraControl cam) || You == null) return;
+            var m = You.CameraMode;
+            if (!You.Falling) m = CameraMode.Arena;
+            if (m == _camMode) return;
+            _camMode = m;
+            cam.SetFallMode(m);
+        }
+
+        FallDriver Of(Owner o) => o == Owner.You ? You : Ai;
+        void OnGrabbed(Owner by, Owner target) => Of(by)?.RaiseGrab(true);
+        void OnReleased(Owner by, Owner target, GrabEnd end) => Of(by)?.RaiseGrab(false);
 
         void FixedUpdate()
         {
@@ -152,8 +180,8 @@ namespace Gomies.Fall
             float dt = Time.fixedDeltaTime;
             _aiPilot?.Update(dt);
             foreach (var d in _drivers) d.PreStep(dt, _inputs.TryGetValue(d, out var i) ? i : null);
-            if (_playerInput != null && _playerInput.ConsumeGrab()) Grab.Press(Owner.You);
-            Grab?.PreStep(dt);
+            // le service Attraper se met à jour seul après ce FixedUpdate (ordre 100)
+            if (_playerInput != null && _playerInput.ConsumeGrab()) Grab?.Press(Owner.You);
         }
 
         IEnumerator PostPhysics()
@@ -164,6 +192,7 @@ namespace Gomies.Fall
                 if (!Running) continue;
                 float dt = Time.fixedDeltaTime;
                 foreach (var d in _drivers) d.PostStep(dt);
+                UpdateCameraMode();
             }
         }
 

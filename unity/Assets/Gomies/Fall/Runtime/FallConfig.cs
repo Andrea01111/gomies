@@ -1,7 +1,7 @@
 // ============================================================
 // GOMIES — FallConfig : tous les réglages de la phase de chute.
 // Port fidèle de prototype/js/config.js (CFG.tube, CFG.fall,
-// CFG.landing, CFG.grab, CFG.ai, CFG.controls côté chute).
+// CFG.landing, CFG.ai côté chute ; CFG.grab et CFG.controls sont dans Character).
 // Créer un asset : Assets > Create > Gomies > Fall Config, le placer
 // dans un dossier Resources sous le nom « FallConfig » pour le tuner ;
 // sans asset, les valeurs par défaut ci-dessous (= prototype) servent.
@@ -72,20 +72,6 @@ namespace Gomies.Fall
         }
 
         [Serializable]
-        public class GrabSettings
-        {
-            public float range = 3.4f;
-            public float maxTime = 5.0f;
-            public float cooldown = 3.0f;
-            public float hold = 1.35f;
-            public float follow = 0.8f;
-            public float slowFall = 0.65f;
-            public float struggle = 0.6f;
-            public float fuseImmunity = 0.8f;
-            public float aiRate = 0.9f;
-        }
-
-        [Serializable]
         public class AiSettings
         {
             public float reaction = 0.22f;
@@ -111,7 +97,6 @@ namespace Gomies.Fall
         public TubeSettings tube = new TubeSettings();
         public FallSettings fall = new FallSettings();
         public LandingSettings landing = new LandingSettings();
-        public GrabSettings grab = new GrabSettings();
         public AiSettings ai = new AiSettings();
         public MatchSettings match = new MatchSettings();
 

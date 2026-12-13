@@ -11,6 +11,7 @@
 //  · ATTERRISSAGE : gros squash, remise du corps et de la vue à l'arène
 //    (IArenaLanding.LandDrop). Atterrir PILE sur un de ses Gomies le
 //    fait monter d'un palier (fusion automatique, marqueur doré).
+//  · ATTRAPER : le Gomie en chute est lié à IGrabService (Character).
 //  · FUSION EN VOL : les deux Gomies qui tombent se percutent -> un seul
 //    Gomie au palier +1, pour celui qui a initié le contact.
 // Le corps physique et l'animation viennent du module Character via
@@ -37,6 +38,7 @@ namespace Gomies.Fall
             public IGomieViewFactory views;
             public Transform viewParent;
             public FallMarker marker;           // joueur local seulement
+            public IGrabService grab;           // Attraper (Character), optionnel
             public Func<int> slotCount;         // nombre d'emplacements du plateau
         }
 
@@ -61,8 +63,6 @@ namespace Gomies.Fall
         /// <summary>Cap (rad, convention main.js). Piloté par l'entrée du joueur ; l'IA regarde où elle va.</summary>
         public float Heading;
         public bool AutoHeading;
-        /// <summary>&gt; 0 : pas de fusion en vol (prise en cours). Géré par GrabSystem.</summary>
-        public float GrabLock;
         /// <summary>La trajectoire vise un Gomie nourrissable (marqueur doré).</summary>
         public bool LockOn { get; private set; }
         public Vector3 PredictedLanding { get; private set; }
@@ -176,6 +176,7 @@ namespace Gomies.Fall
             Body.SetVel(new Vector3(-p.x * k / T, Cfg.tube.hopVy, -p.z * k / T));
             _airT = 0f;
             State = FallState.Falling;
+            _d.grab?.Bind(Owner, Motor, View);
             _hopT = T;
             _iframesT = 0.4f;
             View?.SquashKick(0.6f);
@@ -355,7 +356,7 @@ namespace Gomies.Fall
         void FuseWith(FallDriver other, Vector3 pos)
         {
             if (other == null || _fused || other._fused) return;
-            if (GrabLock > 0f || other.GrabLock > 0f) return;
+            if (_d.grab != null && (_d.grab.FuseLocked(Owner) || _d.grab.FuseLocked(other.Owner))) return;   // prise en cours
             if (State != FallState.Falling || other.State != FallState.Falling) return;
             // pas pendant le saut du plateau : il faut s'être déjà croisé en chute
             if (_hopT > 0f || other._hopT > 0f || _airT < 1f || other._airT < 1f) return;
@@ -372,6 +373,7 @@ namespace Gomies.Fall
         /// <summary>Sortie de chute sans atterrissage (fusion en vol, fin de partie).</summary>
         void EndFall()
         {
+            _d.grab?.Unbind(Owner);
             if (Motor != null)
             {
                 Motor.Hit -= OnCollide;
@@ -397,7 +399,6 @@ namespace Gomies.Fall
             DiveT = Mathf.Max(0f, DiveT - dt);
             DiveCd = Mathf.Max(0f, DiveCd - dt);
             _hopT = Mathf.Max(0f, _hopT - dt);
-            GrabLock = Mathf.Max(0f, GrabLock - dt);
             if (State == FallState.Falling) _airT += dt;
             _sinceContact = Motor != null && Motor.Walking ? 0f : _sinceContact + dt;
 
@@ -580,6 +581,7 @@ namespace Gomies.Fall
         {
             var b = Body;
             bool perfect = Hits == 0;
+            _d.grab?.Unbind(Owner);
             Motor.Hit -= OnCollide;
             var pos = b.position;
             var vel = b.Vel();
@@ -629,6 +631,7 @@ namespace Gomies.Fall
         /// <summary>Nouvelle partie : détruit le Gomie en cours, remet les lâchers à zéro.</summary>
         public void Reset()
         {
+            _d.grab?.Unbind(Owner);
             if (Motor != null)
             {
                 Motor.Hit -= OnCollide;
@@ -642,7 +645,6 @@ namespace Gomies.Fall
             State = FallState.Idle;
             _timer = _readyT = _hopT = 0f;
             _fuseTargetId = _landOnId = -1;
-            GrabLock = 0f;
             DropsLeft = DropsMax = Cfg.match.fallsPerPlayer;
             if (IsLocal && _d.marker) _d.marker.Hide();
         }
@@ -662,6 +664,6 @@ namespace Gomies.Fall
             Event(e);
         }
 
-        internal void RaiseGrab(bool start, Vector3 pos) => Raise(start ? FallEventKind.Grab : FallEventKind.GrabRelease, pos);
+        internal void RaiseGrab(bool start) => Raise(start ? FallEventKind.Grab : FallEventKind.GrabRelease, Body ? Body.position : default);
     }
 }

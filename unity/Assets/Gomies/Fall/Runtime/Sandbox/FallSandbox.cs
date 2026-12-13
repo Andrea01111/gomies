@@ -108,7 +108,7 @@ namespace Gomies.Fall
             GUILayout.Label(_went ? "GO !" : $"Départ dans {Mathf.CeilToInt(_countT)}");
             GUILayout.Label($"Toi : {y.State}  PV {y.Hp:0}  lâchers {y.DropsLeft}/{y.DropsMax}  {(y.LockOn ? "PILE DESSUS !" : "")}");
             GUILayout.Label($"IA : {a.State}  PV {a.Hp:0}  lâchers {a.DropsLeft}/{a.DropsMax}");
-            GUILayout.Label($"Prise : {_phase.Grab.Status(Owner.You)}");
+            GUILayout.Label("Prise : " + (_phase.Grab != null ? _phase.Grab.Status(Owner.You).ToString() : "service absent"));
             GUILayout.Label("Dernier : " + _last);
             GUILayout.Label("←/→ cap · ↑ avancer · Espace saut · Maj plongeon · E attraper · R rejouer");
             GUILayout.EndArea();
