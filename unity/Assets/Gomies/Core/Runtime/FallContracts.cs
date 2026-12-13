@@ -60,6 +60,19 @@ namespace Gomies.Core
         IFallMotor Create(Owner owner, Vector3 position, float radius, float mass, float angularDamping);
     }
 
+    /// <summary>
+    /// Pilotage de la caméra de chute par la phase de chute : implémenté par
+    /// l'entrée du joueur (Character, qui implémente aussi ICameraTarget).
+    /// FallPhase l'appelle si l'IFallInput du joueur l'implémente.
+    /// </summary>
+    public interface IFallCameraControl
+    {
+        /// <summary>Deck pendant l'attente sur le plateau, Fall dès le saut.</summary>
+        void SetFallMode(CameraMode mode);
+        /// <summary>Nouveau lâcher : cap et inclinaison remis à zéro, cible = corps du Gomie.</summary>
+        void ResetFall(Transform body);
+    }
+
     public enum LandingKind
     {
         /// <summary>Pile sur un de ses Gomies : +1 palier.</summary>

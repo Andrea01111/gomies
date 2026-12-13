@@ -3,7 +3,8 @@
 // Tactile (multi-doigts) + souris (= un doigt) + clavier, via l'Input
 // System (repli sur l'ancien Input Manager si seul celui-ci est actif).
 // Implémente IFallInput (pour le FallDriver) et ICameraTarget (pour
-// CameraRig : cap + inclinaison au doigt, caméra derrière le Gomie).
+// CameraRig : cap + inclinaison au doigt, caméra derrière le Gomie)
+// et IFallCameraControl (le FallDriver fixe le mode et la cible).
 //
 // Clavier (touches PHYSIQUES, AZERTY = Q/Z/S/D) :
 //   ←/→ (A/D) tourner · ↑ (W) avancer · ↓ (S) reculer
@@ -23,7 +24,7 @@ using ETouchPhase = UnityEngine.InputSystem.TouchPhase;
 namespace Gomies.Character
 {
     [DefaultExecutionOrder(-50)]   // avant les pilotes qui consomment l'entrée
-    public sealed class PlayerFallInput : MonoBehaviour, IFallInput, ICameraTarget
+    public sealed class PlayerFallInput : MonoBehaviour, IFallInput, ICameraTarget, IFallCameraControl
     {
         [SerializeField] GomieTuning tuning;
         [Tooltip("Gomie suivi par la caméra (le FallDriver le remplace à chaque lâcher).")]
@@ -61,6 +62,15 @@ namespace Gomies.Character
         public Vector3 Position => target != null ? target.position : transform.position;
         public float Pitch => Gestures.CamPitch;
         public CameraMode Mode { get; set; } = CameraMode.Fall;
+
+        // ---------------- IFallCameraControl (appelé par le module Fall) ----------------
+        public void SetFallMode(CameraMode mode) => Mode = mode;
+
+        public void ResetFall(Transform body)
+        {
+            ResetFall();
+            target = body;
+        }
 
         /// <summary>Bouton ✊ du HUD (Attraper / Lâcher / Se débattre).</summary>
         public void PressGrab() { if (inputEnabled) _grab = true; }
