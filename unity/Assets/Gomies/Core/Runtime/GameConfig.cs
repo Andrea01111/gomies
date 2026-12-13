@@ -30,6 +30,13 @@ namespace Gomies.Core
         public Color fog = Palette.Hex(0xA9D5F2);
         public float fogNear = 90f;
         public float fogFar = 620f;
+        public Color ambientSky = Palette.Hex(0xEDF8FF);
+        public Color ambientGround = Palette.Hex(0xFFE7CF);
+        public float ambientIntensity = 0.69f;
+        public Color sunColor = Palette.Hex(0xFFF6E6);
+        public float sunIntensity = 1.1f;
+        [Tooltip("Direction d'où vient le soleil (position (26, 42, 18) du prototype).")]
+        public Vector3 sunFrom = new Vector3(26f, 42f, 18f);
 
         [Header("Caméra (CFG.cam)")]
         public float fov = 62f;

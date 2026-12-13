@@ -49,10 +49,11 @@ namespace Gomies.Core
             RenderSettings.fogColor = c.fog;
             RenderSettings.fogStartDistance = c.fogNear;
             RenderSettings.fogEndDistance = c.fogFar;
+            // HemisphereLight(EDF8FF, FFE7CF, 0.55) + AmbientLight(blanc, 0.14) du prototype
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = c.skyMid;
-            RenderSettings.ambientEquatorColor = c.skyBottom;
-            RenderSettings.ambientGroundColor = Palette.Hex(0xE8C9A8);
+            RenderSettings.ambientSkyColor = c.ambientSky * c.ambientIntensity;
+            RenderSettings.ambientEquatorColor = Color.Lerp(c.ambientSky, c.ambientGround, 0.5f) * c.ambientIntensity;
+            RenderSettings.ambientGroundColor = c.ambientGround * c.ambientIntensity;
         }
     }
 }
