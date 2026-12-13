@@ -142,3 +142,15 @@ réglages URP écrits par nom de champ sérialisé (un avertissement « Réglage
 Sans éditeur, lancer `python3 unity/tools/gen_meta.py` après avoir ajouté des fichiers : il crée les `.meta` manquants
 (dossiers, `.cs`, `.asmdef`, `.shader`, `.hlsl`) avec des GUID déterministes (dérivés du chemin), donc identiques d'une session à l'autre.
 Les `.meta` des `.glb` sont créés par l'éditeur à l'import : les committer à la première ouverture.
+
+## Personnage (`Gomies.Character`)
+
+Détails, conventions et validation : [`Assets/Gomies/Character/README.md`](Assets/Gomies/Character/README.md).
+Contrats ajoutés dans `Gomies.Core` (partagés par Character, Fall et Arena) :
+- `GomieContracts.cs` : `IGomieView`, `GomieAnimState` / `GomieAnimMode`, `IFallInput`, `IGomieViewFactory`.
+- `FallContracts.cs` (propriétaire : thread chute) : `IFallMotor`, `IFallMotorFactory`, `FallPlatform`, `IArenaLanding`.
+- `GrabContracts.cs` : `IGrabService` (bouton ✊), `GrabStatus`, `GrabEnd`.
+
+Implémentations enregistrées au lancement : `Services.Get<IGomieViewFactory>()` (vue GLB), `Services.Get<IFallMotorFactory>()`
+(`GomieCharacter`), `Services.Get<IGrabService>()` (`GrabSystem`). Entrée joueur : `PlayerFallInput` (`IFallInput` + `ICameraTarget`).
+Cap : 0 = face à −Z, glisser à droite = cap croissant.

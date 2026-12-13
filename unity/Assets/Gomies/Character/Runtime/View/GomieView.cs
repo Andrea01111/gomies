@@ -278,6 +278,7 @@ namespace Gomies.Character
         public void Tick(float dt, in GomieAnimState s)
         {
             _t += dt;
+            transform.rotation = Quaternion.identity;   // anneaux toujours horizontaux
             bool fall = s.Mode == GomieAnimMode.Fall;
             float speed01 = Mathf.Clamp01(s.Speed01);
 
@@ -372,8 +373,6 @@ namespace Gomies.Character
 
         void TickRings()
         {
-            // anneaux toujours horizontaux : Root n'a pas de rotation
-            transform.rotation = Quaternion.identity;
             if (_shieldOn) _shield.localScale = Vector3.one * (_r * 2.6f * (1f + Mathf.Sin(_t * 9f) * 0.05f));
             // anneau de camp : léger battement
             _ownerRingR.GetPropertyBlock(_mpb);
