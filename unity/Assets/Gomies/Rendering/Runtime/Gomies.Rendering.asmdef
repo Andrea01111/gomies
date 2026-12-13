@@ -3,7 +3,8 @@
   "rootNamespace": "Gomies.Rendering",
   "references": [
     "Gomies.Core.Data",
-    "Gomies.Core"
+    "Gomies.Core",
+    "Unity.InputSystem"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

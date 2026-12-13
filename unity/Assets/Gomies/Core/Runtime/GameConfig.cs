@@ -34,7 +34,9 @@ namespace Gomies.Core
         public Color ambientGround = Palette.Hex(0xFFE7CF);
         public float ambientIntensity = 0.69f;
         public Color sunColor = Palette.Hex(0xFFF6E6);
-        public float sunIntensity = 1.1f;
+        public float sunIntensity = 0.92f;
+        [Tooltip("Exposition avant tonemapping ACES (toneMappingExposure du prototype).")]
+        public float exposure = 1.22f;
         [Tooltip("Direction d'où vient le soleil (position (26, 42, 18) du prototype).")]
         public Vector3 sunFrom = new Vector3(26f, 42f, 18f);
 
