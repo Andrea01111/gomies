@@ -43,7 +43,12 @@ namespace Gomies.Core
             Application.targetFrameRate = c.targetFrameRate;
             QualitySettings.vSyncCount = 0;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            ApplyEnvironment(c);
+        }
 
+        /// <summary>Brouillard et lumière ambiante (RenderSettings de la scène active).</summary>
+        public static void ApplyEnvironment(GameConfig c)
+        {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = c.fog;

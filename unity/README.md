@@ -15,8 +15,9 @@ Le prototype reste la référence de gameplay tant que le portage n'est pas term
    - crée l'asset URP mobile (`Assets/Gomies/Settings/`) et l'assigne (Graphics + Quality) ;
    - écrit les couches physiques (voir « Couches »), la gravité `-30`, le pas fixe `1/120` ;
    - règle le Player (portrait, nom, identifiant `com.gomies.game`, IL2CPP, ARM64) ;
-   - crée `GameConfig`, `ModelLibrary` et la scène `Assets/Gomies/Scenes/Main.unity`, et l'ajoute aux Build Settings.
-4. Ouvrir `Main.unity`, Play. Voir « Valider le socle » plus bas.
+   - crée `GameConfig`, `ModelLibrary` (liste des `.glb`), le ciel, le post-process (ACES + exposition 1.22 comme le prototype, léger bloom)
+     et les scènes `Main.unity` (vide, points d'ancrage `[Fall]`, `[Arena]`, `[UI]`) et `Showcase.unity` (vitrine de validation), ajoutées aux Build Settings.
+4. Ouvrir `Showcase.unity`, Play. Voir « Valider le socle » plus bas.
 
 Chaque étape existe aussi seule dans le menu **Gomies > Setup** (relançable sans risque).
 
@@ -89,3 +90,55 @@ Le temps de l'animation vient de `_Time` (Unity) ; `_Seed` désynchronise les Go
 `GameBootstrap` (premier objet de `Main.unity`) applique `GameConfig` : gravité `-30`, pas fixe `1/120`,
 `maximumDeltaTime 0.05`, 60 FPS, brouillard. `GameBootstrap.Config` donne la config aux modules.
 Les réglages propres à un module restent dans son ScriptableObject (`GomieTuning`, etc.).
+
+## Méta-progression (`Gomies.Meta.Data` + `Gomies.Meta`)
+
+Portage 1:1 de `prototype/js/meta` (modèle Clash Royale choisi par Andrea : niveaux de cartes = bonus en partie, IA calée sur la ligue).
+
+- `Meta/Data` (C# pur, réutilisable par un futur serveur) : `Catalog` (cartes, ligues, coffres, skins, boutique fictive),
+  `PlayerProfile` (sérialisable `JsonUtility`), `Rules` (fonctions pures `(profil, entrée, now, rng) → RuleResult`, ne modifient jamais le profil reçu).
+- `Meta/Runtime` : `MetaStore` (façade), `IProfileAdapter` → `LocalProfileAdapter` (JSON dans `persistentDataPath`, profil illisible mis de côté),
+  `RemoteProfileAdapter` (squelette HTTP du duel en ligne : `GET /me`, `POST /me/actions/<action>`).
+
+```csharp
+await MetaStore.Instance.Init();                       // charge ou crée le profil, branche ISpellLevels + MatchEnded
+MetaStore.Instance.Changed += RefreshUi;
+var res = await MetaStore.Instance.Act(MetaActions.UpgradeCard, new ActionArgs { cardId = "shield" });
+if (!res.Ok) Toast(res.error);
+float k = Services.Get<ISpellLevels>().SpellMultiplier(Owner.You, "shield"); // en partie
+GameEvents.RaiseMatchEnded(result);                    // fin de partie → récompenses (MetaStore.MatchReported)
+```
+Actions : `reportMatch`, `startUnlock`, `openChest`, `claimFree`, `upgradeCard`, `buySkin`, `equipSkin`, `buyDaily`, `buyOffer`, `rename`.
+Minuteurs de coffres accélérés (`Catalog.DemoTimeScale` = 1 h → 1 min). Boutique fictive, aucun paiement.
+
+## Rendu (`Gomies.Rendering`)
+
+- `ModelLibrary.Active.Get("gomie", parent)` : clone d'un `.glb`, matériaux remplacés selon le contrat de noms (`GomieMaterials.Convert`).
+- `new GomieSkin(model, candy, owner)` : corps Jelly + membres teintés ; `SetWobble`, `SetCandy`, `SetOwner`, `SetFlash`, `SetOutlineWidth`.
+- `GomieMaterials.Toon(color)`, `.Unlit(color)`, `.Glow(color, intensity)`, `.JellyShared` : matériaux partagés par couleur.
+- `CameraRig` (sur la Main Camera) : portage de `_updateCamera` (plateau, chute → visée, arène fixe), secousse amortie.
+  Les réglages caméra sont dans `GameConfig` (section « Caméra »).
+- `SocleShowcase` : vitrine de validation uniquement (pas du gameplay).
+
+## Valider le socle dans l'éditeur
+
+Les sessions cloud n'ont pas d'éditeur Unity : rien n'a été compilé ni rendu. À vérifier à la première ouverture :
+
+1. **Console sans erreur** après import (C# et shaders). En cas d'erreur de shader URP, noter la version d'URP affichée par le Package Manager.
+2. **Gomies > Setup > Tout configurer** : la console affiche « ModelLibrary : 27 modèles » et aucune erreur « GLB non importés ».
+3. **Showcase.unity > Play** :
+   - 7 Gomies alignés du P'tit Gom au GOMYSSAH (taille croissante, accessoires antenne → auréole), gelée colorée avec reflet et paillettes,
+     outline cyan (toi) / rose (IA) alternée, anneau lumineux au sol ;
+   - décor (tour, podium, coraux, cristal…) en toon 3 bandes, ombres douces, ciel en dégradé ;
+   - Espace / clic / tap : les Gomies tremblent (wobble) et la caméra secoue ; C (ou 2e doigt) : bascule plan arène / caméra de chute qui tourne.
+4. **Window > General > Test Runner > EditMode > Run All** : `Gomies.Meta.Tests` (règles, coffres, boutique, sauvegarde) au vert.
+5. Build Android de test (facultatif) : File > Build Profiles > Android, scène `Main` en premier.
+
+Points sensibles, si quelque chose ne va pas : nom des nœuds glTF après import (le contrat attend `Body`, `EyeL`, `ArmLMesh`…),
+réglages URP écrits par nom de champ sérialisé (un avertissement « Réglage absent » indique un champ renommé, à régler à la main).
+
+## Fichiers `.meta`
+
+Sans éditeur, lancer `python3 unity/tools/gen_meta.py` après avoir ajouté des fichiers : il crée les `.meta` manquants
+(dossiers, `.cs`, `.asmdef`, `.shader`, `.hlsl`) avec des GUID déterministes (dérivés du chemin), donc identiques d'une session à l'autre.
+Les `.meta` des `.glb` sont créés par l'éditeur à l'import : les committer à la première ouverture.
