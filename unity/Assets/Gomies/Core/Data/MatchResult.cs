@@ -20,10 +20,17 @@ namespace Gomies.Core
     public sealed class MatchResult
     {
         public bool win;
-        /// <summary>"GOMYSSAH", "time", "forfeit"…</summary>
+        /// <summary>"GOMYSSAH", "SCORE" (temps écoulé), "OT" (prolongation), "forfeit".</summary>
         public string reason;
         public int scoreYou;
         public int scoreAi;
         public MatchStats stats = new MatchStats();
+        /// <summary>GameMode.Key() : "ranked" (défaut, comme le prototype), "duel", "training".</summary>
+        public string mode = "ranked";
+        /// <summary>AiDifficulty de l'adversaire (affichage, historique).</summary>
+        public int difficulty = (int)AiDifficulty.Normal;
+        public string opponent = "IA";
+        /// <summary>Durée réelle de la partie (s).</summary>
+        public float duration;
     }
 }
