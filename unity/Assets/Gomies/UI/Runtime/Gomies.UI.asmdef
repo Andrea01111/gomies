@@ -1,0 +1,20 @@
+{
+  "name": "Gomies.UI",
+  "rootNamespace": "Gomies.UI",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Meta.Data",
+    "Gomies.Meta",
+    "Gomies.Rendering"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
