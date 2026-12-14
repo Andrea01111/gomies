@@ -27,6 +27,16 @@ namespace Gomies.Core
             key == "duel" ? GameMode.Duel : key == "training" ? GameMode.Training : GameMode.Ranked;
     }
 
+    /// <summary>Statistiques que seuls les modules savent compter (les fusions, lâchers et paliers sont déduits de GameEvents).</summary>
+    public enum MatchStat
+    {
+        Perfect,   // chute PILE (stats.perfects)
+        Kill,      // Gomie adverse éliminé (stats.kills)
+        Damage,    // dégâts infligés (stats.dmg)
+        Pad,       // zone bonus prise (stats.pads)
+        Bonus,     // fusion bonus (stats.bonus)
+    }
+
     /// <summary>Adversaire affiché (bot du matchmaking local, ou vrai joueur plus tard).</summary>
     [Serializable]
     public sealed class OpponentInfo

@@ -26,8 +26,8 @@ namespace Gomies.Match
         /// <summary>Durée d'une partie classée / duel (s).</summary>
         public float duration = 180f;
         public int fallsPerPlayer = 8;
-        /// <summary>Compte à rebours « 3, 2, 1, GO ! » (le prototype part de 3,99).</summary>
-        public float countdown = 3.99f;
+        /// <summary>Compte à rebours « 3, 2, 1, GO ! » (s).</summary>
+        public float countdown = 3f;
         /// <summary>Ralenti de fin (s réelles) avant l'écran de fin.</summary>
         public float endingTime = 1.5f;
         public float endingTimeScale = 0.22f;

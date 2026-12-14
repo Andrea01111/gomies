@@ -107,13 +107,17 @@ namespace Gomies.Meta
         public LeagueDef League() => Rules.LeagueFor(Profile?.trophies ?? 0);
 
         /// <summary>
-        /// Bonus de sort en partie. Joueur : niveau de sa carte. IA : niveau de la ligue
-        /// du joueur (choix d'Andrea : modèle Clash Royale, IA calée sur la ligue).
+        /// Bonus de sort en partie. Joueur : niveau de sa carte. IA : niveau fixé par la partie
+        /// en cours (IMatchContext.Setup.aiSpellLevel : ligue du joueur en classé, choix d'Andrea,
+        /// difficulté en duel), sinon niveau de la ligue du joueur.
         /// </summary>
         public float SpellMultiplier(Owner owner, string cardId)
         {
-            int level = owner == Owner.You ? CardLevel(cardId) : League().AiLevel;
+            int level = owner == Owner.You ? CardLevel(cardId) : AiSpellLevel();
             return Rules.SpellMultiplier(level);
         }
+
+        int AiSpellLevel() =>
+            Services.TryGet<IMatchContext>(out var m) && m.Setup != null ? m.Setup.aiSpellLevel : League().AiLevel;
     }
 }

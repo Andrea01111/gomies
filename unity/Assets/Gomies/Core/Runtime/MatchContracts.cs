@@ -45,16 +45,6 @@ namespace Gomies.Core
         public static void Clear() => List.Clear();
     }
 
-    /// <summary>Statistiques que seuls les modules savent compter (les fusions, lâchers et paliers sont déduits de GameEvents).</summary>
-    public enum MatchStat
-    {
-        Perfect,   // chute PILE (stats.perfects)
-        Kill,      // Gomie adverse éliminé (stats.kills)
-        Damage,    // dégâts infligés (stats.dmg)
-        Pad,       // zone bonus prise (stats.pads)
-        Bonus,     // fusion bonus (stats.bonus)
-    }
-
     /// <summary>
     /// La partie en cours, vue des modules : Services.Get&lt;IMatchContext&gt;().
     /// Énergie des sorts, réglages de l'IA, statistiques. Absent hors partie (bancs d'essai).
