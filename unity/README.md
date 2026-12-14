@@ -165,6 +165,22 @@ et l'écran de fin. Portrait 1080 × 1920, mise à l'échelle par la largeur, zo
   et émet un `MatchResult` simulé : toute la boucle (trophées, or, XP, coffre, quêtes, écran de fin) est testable dès maintenant.
 - Pendant la partie (`PhaseChanged` Deck/Fall/Arena) l'interface se cache ; l'écran de fin s'ouvre sur `MetaStore.MatchReported`.
 
+### Raccord avec le module Match (PR #13)
+
+`Gomies.UI` ne référence pas `Gomies.Match`. Une fois les deux mergés, ajouter dans `Match/Runtime` un adaptateur
+(et désactiver l'accueil et l'écran de fin de `MatchUi`, en gardant sa recherche d'adversaire, son HUD et sa pause) :
+
+```csharp
+public sealed class MatchLauncher : IMatchLauncher
+{
+    public void StartMatch() => MatchDirector.Instance.PlayRanked();
+    public void QuitToMenu() => MatchDirector.Instance.QuitToMenu();
+}
+// au démarrage du directeur : Services.Register<IMatchLauncher>(new MatchLauncher());
+```
+Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT (menu déroulant) en étendant `IMatchLauncher`.
+`Quests.TrackMatch` devra ignorer `MatchResult.mode` = entraînement (le champ arrive avec #13).
+
 ### Valider l'interface dans l'éditeur
 
 1. **Gomies > Setup > Tout configurer + interface** (ou, si le socle est déjà configuré, **7. Interface (UI Toolkit)**) :
