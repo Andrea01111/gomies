@@ -29,7 +29,7 @@ namespace Gomies.UI
             return e;
         }
 
-        public static T Wrap<T>(this T e) where T : VisualElement { e.style.flexWrap = Wrap.Wrap; return e; }
+        public static T Wrap<T>(this T e) where T : VisualElement { e.style.flexWrap = UnityEngine.UIElements.Wrap.Wrap; return e; }
         public static T Grow<T>(this T e, float g = 1f) where T : VisualElement { e.style.flexGrow = g; e.style.flexShrink = 1; e.style.flexBasis = 0; return e; }
         public static T NoShrink<T>(this T e) where T : VisualElement { e.style.flexShrink = 0; return e; }
         public static T W<T>(this T e, float w) where T : VisualElement { e.style.width = w; return e; }

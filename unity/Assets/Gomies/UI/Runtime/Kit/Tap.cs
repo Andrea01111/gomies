@@ -50,7 +50,7 @@ namespace Gomies.UI
         void OnDown(PointerDownEvent e)
         {
             if (_pointer != -1 || !e.isPrimary || !target.enabledInHierarchy) return;
-            if (e.pointerType == PointerType.mouse && e.button != 0) return;
+            if (e.pointerType == UnityEngine.UIElements.PointerType.mouse && e.button != 0) return;
             _pointer = e.pointerId;
             _start = e.position;
             SetPressed(true);

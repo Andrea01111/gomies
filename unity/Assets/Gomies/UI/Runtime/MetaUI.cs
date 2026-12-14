@@ -44,6 +44,7 @@ namespace Gomies.UI
         Popup _popup;
         bool _busy, _inMatch, _ready;
         MatchResult _lastResult;
+        IVisualElementScheduledItem _ticker;
 
         public const int TabShop = 0, TabCollection = 1, TabHome = 2, TabQuests = 3, TabProfile = 4;
 
@@ -60,7 +61,19 @@ namespace Gomies.UI
             // abonné AVANT MetaStore.Init : MatchEnded arrive ici avant le rapport de la méta
             GameEvents.MatchEnded += OnMatchEnded;
             GameEvents.PhaseChanged += OnPhaseChanged;
+            if (_started && Store.Ready) Connect(); // réactivation après un OnDisable
             Build();
+        }
+
+        bool _started;
+
+        void Connect()
+        {
+            Store.Changed -= OnProfileChanged;
+            Store.MatchReported -= OnMatchReported;
+            Store.Changed += OnProfileChanged;
+            Store.MatchReported += OnMatchReported;
+            _ready = true;
         }
 
         void OnDisable()
@@ -85,10 +98,10 @@ namespace Gomies.UI
         {
             try
             {
+                if (_root == null) Build(); // UIDocument pas prêt dans OnEnable
                 if (!Store.Ready) await Store.Init();
-                Store.Changed += OnProfileChanged;
-                Store.MatchReported += OnMatchReported;
-                _ready = true;
+                _started = true;
+                Connect();
                 _loading.Show(false);
                 OnProfileChanged(Profile);
                 SelectTab(TabHome, false);
@@ -106,6 +119,8 @@ namespace Gomies.UI
         // ------------------------------------------------------------------ construction
         void Build()
         {
+            if (_doc.rootVisualElement == null) return;
+            _ticker?.Pause();
             _root = _doc.rootVisualElement;
             _root.Clear();
             _root.style.flexGrow = 1;
@@ -147,7 +162,7 @@ namespace Gomies.UI
                 SelectTab(TabHome, false);
             }
 
-            _root.schedule.Execute(Tick).Every(500);
+            _ticker = _root.schedule.Execute(Tick).Every(500);
         }
 
         void ApplySafeArea()

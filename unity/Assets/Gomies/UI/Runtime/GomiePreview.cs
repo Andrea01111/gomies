@@ -68,31 +68,33 @@ namespace Gomies.UI
             fill.intensity = 1.2f;
             fill.color = new Color(1f, 0.95f, 0.9f);
             fill.transform.localPosition = new Vector3(-2.5f, 3.5f, 4f);
+        }
 
+        // Start : après tous les Awake, donc après ModelLibraryLoader (ModelLibrary.Active prêt)
+        void Start()
+        {
             BuildStage();
+            var store = MetaStore.Instance;
+            if (store.Ready) ApplySkin(store.Profile);
         }
 
         void BuildStage()
         {
             var lib = ModelLibrary.Active;
             // socle : disque gris à liseré lumineux (comme l'accueil du prototype)
-            GameObject pedestal = null;
-            if (pedestal == null)
-            {
-                pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                Destroy(pedestal.GetComponent<Collider>());
-                pedestal.transform.SetParent(transform, false);
-                pedestal.transform.localScale = new Vector3(2.6f, 0.18f, 2.6f);
-                pedestal.transform.localPosition = new Vector3(0f, -0.18f, 0f);
-                var r = pedestal.GetComponent<Renderer>();
-                if (lib != null) r.sharedMaterial = GomieMaterials.Toon(Palette.Hex(0xB9C4CF));
-                var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                Destroy(rim.GetComponent<Collider>());
-                rim.transform.SetParent(pedestal.transform, false);
-                rim.transform.localScale = new Vector3(1.06f, 0.9f, 1.06f);
-                rim.transform.localPosition = new Vector3(0f, -0.08f, 0f);
-                if (lib != null) rim.GetComponent<Renderer>().sharedMaterial = GomieMaterials.Glow(Palette.You, 1.4f);
-            }
+            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(pedestal.GetComponent<Collider>());
+            pedestal.transform.SetParent(transform, false);
+            pedestal.transform.localScale = new Vector3(2.6f, 0.18f, 2.6f);
+            pedestal.transform.localPosition = new Vector3(0f, -0.18f, 0f);
+            var r = pedestal.GetComponent<Renderer>();
+            if (lib != null) r.sharedMaterial = GomieMaterials.Toon(Palette.Hex(0xB9C4CF));
+            var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(rim.GetComponent<Collider>());
+            rim.transform.SetParent(pedestal.transform, false);
+            rim.transform.localScale = new Vector3(1.06f, 0.9f, 1.06f);
+            rim.transform.localPosition = new Vector3(0f, -0.08f, 0f);
+            if (lib != null) rim.GetComponent<Renderer>().sharedMaterial = GomieMaterials.Glow(Palette.You, 1.4f);
 
             _pivot = new GameObject("Pivot").transform;
             _pivot.SetParent(transform, false);
