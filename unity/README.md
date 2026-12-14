@@ -36,9 +36,11 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Character` | `Gomies.Character` | Gomie (corps, moteur, gestes, vue, Attraper) | thread personnage |
 | `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
 | `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
+| `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
-Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`).
+Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Match`).
+Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
 et par `Services` / `GameEvents`.
 
