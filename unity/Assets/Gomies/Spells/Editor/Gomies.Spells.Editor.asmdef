@@ -1,0 +1,18 @@
+{
+  "name": "Gomies.Spells.Editor",
+  "rootNamespace": "Gomies.Spells.Editor",
+  "references": [
+    "Gomies.Spells"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

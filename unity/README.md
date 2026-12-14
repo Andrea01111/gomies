@@ -36,11 +36,12 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Character` | `Gomies.Character` | Gomie (corps, moteur, gestes, vue, Attraper) | thread personnage |
 | `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
 | `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
+| `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
-et par `Services` / `GameEvents`.
+et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
 
 ## Interfaces communes (`Gomies.Core`)
 
@@ -71,6 +72,7 @@ Abonnement dans `OnEnable`, désabonnement dans `OnDisable`. Tous en `(Owner, in
   Brancher avec `CameraRig.Instance.SetTarget(target)` ; `null` = plan arène.
 - `ISpellLevels` (implémenté par Meta, `Services.Get<ISpellLevels>()`) : `SpellMultiplier(owner, cardId)` = `1 + 0,06 × (niveau − 1)`.
   Pour l'IA, le niveau vient de la ligue du joueur (`League.aiLevel`).
+- `ISpellCaster` (implémenté par Spells, `Services.Get<ISpellCaster>()`) : énergie, `CanCast`/`TryCast(owner, slot)`, `Power` (niveau figé), événement `SpellCast`.
 - `Services` : registre `Register/Get/TryGet/Unregister`, vidé à chaque Play.
 
 ### Couches physiques (`Layers`)
