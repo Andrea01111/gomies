@@ -36,6 +36,7 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Character` | `Gomies.Character` | Gomie (corps, moteur, gestes, vue, Attraper) | thread personnage |
 | `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
 | `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
+| `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`).
@@ -63,6 +64,10 @@ Abonnement dans `OnEnable`, désabonnement dans `OnDisable`. Tous en `(Owner, in
 | `PhaseChanged (MatchPhase)` | flux de match | caméra, HUD, modules |
 | `MatchEnded (MatchResult)` | flux de match | Meta (`MetaStore.ReportMatch`) |
 | `CameraShake (float)` | tous | `CameraRig` |
+
+`GameFeedback` (`Core/Runtime/FeedbackEvents.cs`) porte les retours « fins » qui ne sont pas des faits de partie :
+`Impact(force, pos)` (boing), `Splat(force, pos, couleur)`, `ProjectileFired/Hit`, `SpellCast`, `Countdown(3,2,1,0)`, `Ui(UiSound)`, `Wind(0..1)`.
+Les modules de gameplay les émettent sans dépendre de l'audio.
 
 ### Contrats
 - `IArenaSim` (implémenté par Arena, enregistré via `Services.Register<IArenaSim>(this)`) :
@@ -142,3 +147,40 @@ réglages URP écrits par nom de champ sérialisé (un avertissement « Réglage
 Sans éditeur, lancer `python3 unity/tools/gen_meta.py` après avoir ajouté des fichiers : il crée les `.meta` manquants
 (dossiers, `.cs`, `.asmdef`, `.shader`, `.hlsl`) avec des GUID déterministes (dérivés du chemin), donc identiques d'une session à l'autre.
 Les `.meta` des `.glb` sont créés par l'éditeur à l'import : les committer à la première ouverture.
+
+## Audio et effets visuels (`Gomies.Feedback`)
+
+Tout est **généré au lancement** : aucun fichier audio ni texture à licencier. L'objet persistant `[Feedback]`
+(AudioManager + FxManager) est créé automatiquement, rien à poser dans les scènes. Réglages : `Feedback/Resources/GomiesFeedback.asset`.
+
+- **Sons** : portage 1:1 du `Sfx` WebAudio du prototype (`boing`, `plip` par palier, `splat`, `pew`, `ding`, `tick`, `go`, `win`, `lose`, `spell`, vent)
+  + nouveaux : jackpot du GOMYSSAH, 6 sons d'interface. Synthé C# pur (`Feedback/Data/Synth.cs`) rendu sur un thread de fond (~0,5 s au total).
+- **Musique** : deux boucles de 8 mesures générées (`MusicComposer`) : menu (92 BPM, cloches) et partie (124 BPM, batterie + mélodie), fondu de 1,2 s.
+- **Remplacer par de vrais fichiers** (libres de droits) : dans `GomiesFeedback.asset`, « Remplacements » (son + palier) ou `menuMusic` / `matchMusic`.
+- **Réglages joueur** : `Services.Get<IFeedbackSettings>()` → `Muted`, `MusicVolume`, `SfxVolume`, `ShakeScale` (0 = secousses coupées), sauvés dans PlayerPrefs.
+- **Effets** (ParticleSystem configurés par code, un draw call par effet) : gouttes de gelée facettées (shader `Gomies/Goo`, toon + reflet),
+  étincelles additives, anneaux au sol, confettis de victoire. Mêmes paramètres que les `fx.goo.burst` du prototype.
+- **Post-process** : vignette légère ajoutée au profil de base (Setup) ; « pulse » sur fusions ≥ palier 3 et victoire
+  (bloom, saturation, exposition, aberration discrète) via un Volume runtime. Tout reste dans la passe uber d'URP (mobile).
+- **Secousse caméra** (`CameraRig`) : même amplitude et amortissement que le prototype, bruit de Perlin + léger roulis.
+
+| Événement | Son | Effet |
+|---|---|---|
+| `GomieLanded` | splat + boing | gouttes bonbon + camp, anneau |
+| `GomieMerged` | plip du palier (+ jackpot au GOMYSSAH) | 2 jets de gouttes, étincelles, anneau, pulse ≥ palier 3 |
+| `GomieDied` | splat fort | gros jet de gouttes |
+| `ScoreAdded` (toi) | ding | — |
+| `PhaseChanged` | Home → musique menu, Deck → musique partie, End → silence | nettoyage au début de partie |
+| `MatchEnded` | win / lose | confettis + pulse si victoire |
+
+### Valider l'audio et les effets dans l'éditeur
+
+1. Relancer **Gomies > Setup > Tout configurer** (ajoute la vignette au profil post-process).
+2. Ouvrir `Showcase.unity`, Play. Console : « Audio prêt (… ms) », aucune erreur de shader `Gomies/Goo`.
+3. Touches de test (Showcase uniquement, éditeur ou build de dev) : **1–7** fusion du palier 0 à 6 (au 7 : jackpot, confettis, pulse),
+   **L** atterrissage, **K** mort, **P** tir + impact, **B** rebond, **G** sort, **T** compte à rebours, **W / X** victoire / défaite,
+   **U** sons d'interface un par un, **M** musique menu → partie → aucune, **V** (maintenir) vent. Mobile : tap à 3 doigts = fusion.
+4. Vérifier : gouttes facettées qui rebondissent au sol, étincelles dorées, anneau au sol, secousse sans saccade, son panoramique gauche/droite.
+5. Test Runner > EditMode : `Gomies.Feedback.Tests` (synthé : bornes, déterminisme, boucles sans couture) au vert.
+
+Extraits à écouter sans Unity : `audio/` dans les fichiers du projet (planche de sons, deux musiques en double boucle).

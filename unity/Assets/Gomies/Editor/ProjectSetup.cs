@@ -292,6 +292,11 @@ namespace Gomies.EditorTools
             bloom.threshold.Override(1.05f);
             bloom.intensity.Override(0.35f);
             bloom.highQualityFiltering.Override(false);
+            // vignette légère (gratuite : intégrée à la passe uber d'URP) pour recentrer l'œil sur l'arène
+            if (!profile.TryGet<Vignette>(out var vig)) { vig = profile.Add<Vignette>(true); AssetDatabase.AddObjectToAsset(vig, profile); }
+            vig.intensity.Override(0.2f);
+            vig.smoothness.Override(0.45f);
+            vig.color.Override(new Color(0.17f, 0.13f, 0.25f)); // Palette.Ink : ombre violette plutôt que noire
             EditorUtility.SetDirty(profile);
             return profile;
         }
