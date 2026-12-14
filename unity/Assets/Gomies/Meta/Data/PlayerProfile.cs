@@ -105,6 +105,8 @@ namespace Gomies.Meta
         public ShopState shop = new ShopState();
         public ProfileStats stats = new ProfileStats();
         public List<HistoryEntry> history = new List<HistoryEntry>();
+        /// <summary>Quêtes du jour (Quests.cs). Champ ajouté sans changer de schéma : absent = tirées au chargement.</summary>
+        public QuestState quests = new QuestState();
 
         public CardState Card(string cardId)
         {
@@ -134,6 +136,7 @@ namespace Gomies.Meta
             p.stats = stats.Clone();
             p.history = new List<HistoryEntry>(history.Count);
             foreach (var h in history) p.history.Add(h.Clone());
+            p.quests = (quests ?? new QuestState()).Clone();
             return p;
         }
     }

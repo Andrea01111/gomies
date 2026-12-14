@@ -23,6 +23,7 @@ namespace Gomies.Meta
         public int index = -1;       // buyDaily
         public string offerId;       // buyOffer
         public string name;          // rename
+        public string questId;       // claimQuest
     }
 
     public static class MetaActions
@@ -37,6 +38,7 @@ namespace Gomies.Meta
         public const string BuyDaily = "buyDaily";
         public const string BuyOffer = "buyOffer";
         public const string Rename = "rename";
+        public const string ClaimQuest = "claimQuest";
     }
 
     /// <summary>
@@ -58,20 +60,33 @@ namespace Gomies.Meta
         public static RuleResult Execute(PlayerProfile p, string action, ActionArgs a, long now, Func<double> rng)
         {
             a ??= new ActionArgs();
+            RuleResult res;
             switch (action)
             {
-                case MetaActions.ReportMatch: return Rules.ApplyMatch(p, a.result ?? new MatchResult(), now);
-                case MetaActions.StartUnlock: return Rules.StartUnlock(p, a.slot, now);
-                case MetaActions.OpenChest:   return Rules.OpenChest(p, a.slot, now, rng, a.pay);
-                case MetaActions.ClaimFree:   return Rules.ClaimFreeChest(p, now, rng);
-                case MetaActions.UpgradeCard: return Rules.UpgradeCard(p, a.cardId, now);
-                case MetaActions.BuySkin:     return Rules.BuySkin(p, a.skinId, now);
-                case MetaActions.EquipSkin:   return Rules.EquipSkin(p, a.skinId, now);
-                case MetaActions.BuyDaily:    return Rules.BuyDaily(p, a.index, now);
-                case MetaActions.BuyOffer:    return Rules.BuyOffer(p, a.offerId, now, rng);
-                case MetaActions.Rename:      return Rules.Rename(p, a.name, now);
+                case MetaActions.ReportMatch: res = Rules.ApplyMatch(p, a.result ?? new MatchResult(), now); break;
+                case MetaActions.StartUnlock: res = Rules.StartUnlock(p, a.slot, now); break;
+                case MetaActions.OpenChest:   res = Rules.OpenChest(p, a.slot, now, rng, a.pay); break;
+                case MetaActions.ClaimFree:   res = Rules.ClaimFreeChest(p, now, rng); break;
+                case MetaActions.UpgradeCard: res = Rules.UpgradeCard(p, a.cardId, now); break;
+                case MetaActions.BuySkin:     res = Rules.BuySkin(p, a.skinId, now); break;
+                case MetaActions.EquipSkin:   res = Rules.EquipSkin(p, a.skinId, now); break;
+                case MetaActions.BuyDaily:    res = Rules.BuyDaily(p, a.index, now); break;
+                case MetaActions.BuyOffer:    res = Rules.BuyOffer(p, a.offerId, now, rng); break;
+                case MetaActions.Rename:      res = Rules.Rename(p, a.name, now); break;
+                case MetaActions.ClaimQuest:  res = Quests.Claim(Quests.Refresh(p, now, rng), a.questId, now); break;
                 default: throw new ArgumentException("Action inconnue : " + action);
             }
+            if (!res.Ok) return res;
+
+            // quêtes du jour : progression apportée par l'action (res.profile est toujours une copie neuve)
+            switch (action)
+            {
+                case MetaActions.ReportMatch: res.profile = Quests.TrackMatch(res.profile, a.result, now, rng); break;
+                case MetaActions.UpgradeCard: res.profile = Quests.Bump(res.profile, QuestGoal.Upgrade, 1, now, rng); break;
+                case MetaActions.OpenChest:
+                case MetaActions.ClaimFree:   res.profile = Quests.Bump(res.profile, QuestGoal.OpenChests, 1, now, rng); break;
+            }
+            return res;
         }
     }
 
@@ -172,6 +187,7 @@ namespace Gomies.Meta
             }
             if (p == null) p = Rules.NewProfile(_now(), _rng);
             p = Rules.RefreshShop(p, _now(), _rng);
+            p = Quests.Refresh(p, _now(), _rng);
             Save(p);
             return Task.FromResult(Profile);
         }
