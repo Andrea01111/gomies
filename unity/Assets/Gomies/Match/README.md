@@ -34,14 +34,14 @@ Expert bat Facile 40/40, chaque niveau bat le précédent (Normal–Facile 36/40
 
 | Dossier | asmdef | Contenu |
 |---|---|---|
-| `Core/` | `Gomies.Match.Core` (C# pur) | `MatchFlow` (automate, chrono, prolongation, énergie, stats, `MatchResult`), `MatchConfig`, `MatchSetups` (setup par mode), `Matchmaking`, `HeadlessDuel`, `MatchRng` |
+| `Core/` | `Gomies.Match.Core` (C# pur) | `MatchFlow` (automate, chrono, prolongation, énergie de secours, stats, `MatchResult`), `MatchConfig`, `MatchSetups` (setup par mode), `Matchmaking`, `HeadlessDuel`, `MatchRng` |
 | `Runtime/` | `Gomies.Match` | `MatchDirector` (boucle, `IMatchContext`, méta), `MatchUi` (accueil, recherche, HUD, pause, fin), `UiKit`, `SimulatedMatchParticipant`, `RemoteMatchmaker` |
 | `Editor/` | `Gomies.Match.Editor` | menu **Gomies > Match** |
 | `Tests/EditMode/` | `Gomies.Match.Tests.EditMode` | 29 tests (flux, IA, matchmaking, setups) |
 
 Ajouts au socle : `Core/Data/AiProfile.cs`, `Core/Data/MatchSetup.cs` (`GameMode`, `MatchSetup`, `OpponentInfo`, `MatchStat`),
 `Core/Data/MatchPhase.cs` (déplacé de `GameEvents.cs`, même namespace), `Core/Runtime/MatchContracts.cs` (`IMatchParticipant`, `MatchParticipants`, `IMatchContext`),
-`MatchResult.mode / difficulty / opponent / duration`, `Rules.ApplyMatch` par mode (+ 4 tests dans `Meta/Tests`), `MetaStore.SpellMultiplier` lit `aiSpellLevel` de la partie.
+`MatchResult.mode / difficulty / opponent / duration`, copies à l'identique de `Core/Runtime/SpellContracts.cs` (#11) et `FeedbackEvents.cs` (#12 : compte à rebours et sons d'interface émis ici), `Rules.ApplyMatch` par mode (+ 4 tests dans `Meta/Tests`), `MetaStore.SpellMultiplier` lit `aiSpellLevel` de la partie.
 
 ## Brancher un module (après merge de #8 chute et #10 arène)
 
@@ -80,13 +80,12 @@ public void MatchSetup(MatchSetup s)
     _arena.ResetArena();
     var a = _arena.Config.Ai; a.DragEvery = s.ai.dragEvery; a.PullAccel = s.ai.pullAccel; a.SpellEvery = s.ai.spellEvery;
     _arena.Paused = true;                                    // l'arène attend le GO ; s.pressure → désactiver l'envoi de bruit
-    _arena.CastSpell = (o, spell) => Services.Get<IMatchContext>().TrySpendEnergy(o, 35f) && Cast(o, spell);
-    _arena.EnergyGained += (o, e) => Services.Get<IMatchContext>().AddEnergy(o, e);
 }
 public void MatchGo() => _arena.Paused = false;
 public void MatchStop() => _arena.Paused = true;
 ```
 
+Sorts et énergie : c'est le module Spells (#11, `ISpellCaster`) qui les possède ; il démarre sur `PhaseChanged` (Deck) que ce flux émet. L'énergie de `MatchFlow` ne sert qu'au banc d'essai, le HUD lit `ISpellCaster` dès qu'il est là.
 Victoire, score et lâchers passent déjà par `GameEvents` (`GomieMerged` au palier final = GOMYSSAH, `ScoreAdded`, `GomieLanded`) : rien d'autre à brancher.
 
 ## Valider dans l'éditeur

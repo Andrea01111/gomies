@@ -285,9 +285,9 @@ namespace Gomies.Match
                 _timer.color = s <= 10 ? Palette.Ai : Color.white;
             }
             _phase.text = f.Phase == MatchPhase.Deck ? "PLATEAU" : f.Phase == MatchPhase.Fall ? "CHUTE" : f.Phase == MatchPhase.Arena ? "ARÈNE" : "";
-            float max = _d.Config.energy.max;
-            SetFill(_energyYou, f.Energy(Owner.You) / max);
-            SetFill(_energyAi, f.Energy(Owner.Ai) / max);
+            float max = Mathf.Max(1f, _d.MaxEnergy);
+            SetFill(_energyYou, _d.Energy(Owner.You) / max);
+            SetFill(_energyAi, _d.Energy(Owner.Ai) / max);
             _oppName.text = f.Setup.opponent != null ? f.Setup.opponent.name : "";
             _pauseQuit.text = f.Setup.Ranked ? "ABANDONNER (DÉFAITE)" : "QUITTER";
         }

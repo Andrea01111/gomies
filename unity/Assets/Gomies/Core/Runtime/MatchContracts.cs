@@ -47,7 +47,8 @@ namespace Gomies.Core
 
     /// <summary>
     /// La partie en cours, vue des modules : Services.Get&lt;IMatchContext&gt;().
-    /// Énergie des sorts, réglages de l'IA, statistiques. Absent hors partie (bancs d'essai).
+    /// Réglages de l'IA, chrono, scores, statistiques. Absent hors partie (bancs d'essai).
+    /// L'énergie des sorts appartient au module Spells (ISpellCaster).
     /// </summary>
     public interface IMatchContext
     {
@@ -59,12 +60,6 @@ namespace Gomies.Core
         float TimeLeft { get; }
         bool Overtime { get; }
         int Score(Owner owner);
-
-        float Energy(Owner owner);
-        /// <summary>Dépense l'énergie si possible (sorts). false = pas assez.</summary>
-        bool TrySpendEnergy(Owner owner, float cost);
-        /// <summary>Énergie gagnée en jeu (fusion bonus, pad : ArenaSimBehaviour.EnergyGained).</summary>
-        void AddEnergy(Owner owner, float amount);
 
         void RecordStat(Owner owner, MatchStat stat, float amount = 1f);
         /// <summary>La chute signale qu'un camp a épuisé ses lâchers (passe la partie en phase Arène quand les deux ont fini).</summary>

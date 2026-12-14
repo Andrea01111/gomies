@@ -68,9 +68,9 @@ namespace Gomies.Match
             Matchmaker ??= new LocalMatchmaker { WaitScale = searchTimeScale };
             _seedCounter = (uint)DateTime.UtcNow.Ticks;
             Flow.PhaseChanged += OnPhase;
-            Flow.CountdownTick += n => Announce?.Invoke(n.ToString(), null, true);
+            Flow.CountdownTick += n => { Announce?.Invoke(n.ToString(), null, true); GameFeedback.RaiseCountdown(n); };
             Flow.Go += OnGo;
-            Flow.OvertimeStarted += () => Announce?.Invoke("PROLONGATION !", "le prochain point gagne", true);
+            Flow.OvertimeStarted += () => { Announce?.Invoke("PROLONGATION !", "le prochain point gagne", true); GameFeedback.RaiseCountdown(0); };
             Flow.Decided += OnDecided;
             Flow.Finished += OnFinished;
         }
@@ -217,9 +217,6 @@ namespace Gomies.Match
 
         public void TogglePause() => SetPaused(!Flow.Paused);
 
-        /// <summary>Sort du joueur : dépense l'énergie si possible (l'effet est appliqué par le module appelant).</summary>
-        public bool TryCastSpell(Owner owner) => Flow.TrySpend(owner, config.energy.spellCost);
-
         // ============================================================
         //  Déroulé
         // ============================================================
@@ -254,6 +251,7 @@ namespace Gomies.Match
         void OnGo()
         {
             Announce?.Invoke("GO !", null, true);
+            GameFeedback.RaiseCountdown(0);
             foreach (var p in MatchParticipants.All) Safe(() => p.MatchGo());
         }
 
@@ -329,9 +327,10 @@ namespace Gomies.Match
         public float TimeLeft => Flow.TimeLeft;
         public bool Overtime => Flow.Overtime;
         public int Score(Owner owner) => Flow.Score(owner);
-        public float Energy(Owner owner) => Flow.Energy(owner);
-        public bool TrySpendEnergy(Owner owner, float cost) => Flow.TrySpend(owner, cost);
-        public void AddEnergy(Owner owner, float amount) => Flow.AddEnergy(owner, amount);
+
+        /// <summary>Énergie affichée : celle du module Spells (ISpellCaster) s'il est là, sinon celle du flux (banc d'essai).</summary>
+        public float Energy(Owner owner) => Services.TryGet<ISpellCaster>(out var c) && c.Running ? c.Energy(owner) : Flow.Energy(owner);
+        public float MaxEnergy => Services.TryGet<ISpellCaster>(out var c) && c.Running ? c.MaxEnergy : config.energy.max;
         public void RecordStat(Owner owner, MatchStat stat, float amount = 1f) => Flow.Record(owner, stat, amount);
         public void NotifyDropsExhausted(Owner owner) => Flow.OnExhausted(owner);
     }

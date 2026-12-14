@@ -114,7 +114,7 @@ namespace Gomies.Match
             cb.pressedColor = new Color(0.82f, 0.82f, 0.82f);
             cb.disabledColor = new Color(0.55f, 0.55f, 0.6f, 0.7f);
             b.colors = cb;
-            b.onClick.AddListener(() => onClick?.Invoke());
+            b.onClick.AddListener(() => { GameFeedback.RaiseUi(UiSound.Tap); onClick?.Invoke(); });
             img.gameObject.AddComponent<Squish>();
             var label = Label(img.transform, text, fontSize, Color.white);
             label.rectTransform.Stretch(8f);
