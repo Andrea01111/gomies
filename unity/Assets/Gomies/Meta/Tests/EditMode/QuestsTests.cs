@@ -52,6 +52,22 @@ namespace Gomies.Meta.Tests
         }
 
         [Test]
+        public void TrackMatch_IgnoresTraining()
+        {
+            var p = With("play3", "win2", "fuse15");
+            var training = Match(true, fusions: 9);
+            training.mode = GameMode.Training.Key();
+            var after = Quests.TrackMatch(p, training, T0, Rng());
+            Assert.AreEqual(0, Q(after, "play3").progress);
+            Assert.AreEqual(0, Q(after, "win2").progress);
+            Assert.AreEqual(0, Q(after, "fuse15").progress);
+
+            var duel = Match(true, fusions: 9);
+            duel.mode = GameMode.Duel.Key();
+            Assert.AreEqual(1, Q(Quests.TrackMatch(p, duel, T0, Rng()), "play3").progress);
+        }
+
+        [Test]
         public void ReportMatch_ProgressesMatchQuests_Capped()
         {
             var p = With("play3", "win2", "fuse15");

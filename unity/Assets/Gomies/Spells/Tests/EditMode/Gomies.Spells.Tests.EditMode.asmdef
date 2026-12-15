@@ -1,0 +1,26 @@
+{
+  "name": "Gomies.Spells.Tests.EditMode",
+  "rootNamespace": "Gomies.Spells.Tests",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Meta.Data",
+    "Gomies.Spells.Core",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

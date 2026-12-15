@@ -14,5 +14,19 @@ namespace Gomies.Core
 
         /// <summary>Retour au menu (depuis la pause ou l'écran de fin) : PhaseChanged(Home).</summary>
         void QuitToMenu();
+
+        /// <summary>Recherche d'adversaire ou partie en cours (l'interface méta se cache).</summary>
+        bool Busy { get; }
+    }
+
+    /// <summary>
+    /// Enregistré par l'interface méta (module UI, Services.Register&lt;IMenuHost&gt;(this)) :
+    /// elle affiche l'accueil et l'écran de fin. Le module Match n'affiche alors que
+    /// la recherche d'adversaire, le HUD et la pause (sans elle : banc d'essai complet).
+    /// </summary>
+    public interface IMenuHost
+    {
+        /// <summary>true quand un écran de l'interface méta est affiché (hors partie).</summary>
+        bool Visible { get; }
     }
 }

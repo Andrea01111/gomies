@@ -221,14 +221,23 @@ namespace Gomies.Meta
         }
 
         // ---------------- fin de partie ----------------
+        // Modes (MatchResult.mode) : "ranked" = règles du prototype ; "duel" (amical contre l'IA) =
+        // ni trophées ni coffre, or et XP divisés par DuelRewardFactor, records et stats comptés ;
+        // "training" = rien n'est enregistré.
+        public const int DuelRewardFactor = 2;
+
         public static RuleResult ApplyMatch(PlayerProfile profile, MatchResult result, long now)
         {
+            if (result.mode == GameMode.Training.Key())
+                return new RuleResult { profile = profile, rewards = new MatchRewards() };
+
+            bool ranked = GameModeUtil.Parse(result.mode) == GameMode.Ranked;
             var p = profile.Clone();
             var s = result.stats ?? new MatchStats();
             var res = new RuleResult { profile = p };
             int best = s.best;
 
-            int delta = result.win ? Catalog.TrophiesWin : Catalog.TrophiesLose;
+            int delta = !ranked ? 0 : result.win ? Catalog.TrophiesWin : Catalog.TrophiesLose;
             int floor = LeagueFor(p.trophies).Min; // pas de descente de ligue
             int oldTrophies = p.trophies;
             p.trophies = Math.Max(floor, p.trophies + delta);
@@ -239,6 +248,7 @@ namespace Gomies.Meta
 
             int gold = Math.Min(120, (result.win ? 25 : 8) + s.fusions + 2 * s.perfects + 3 * Math.Max(0, best));
             int xp = (result.win ? 12 : 5) + 2 * Math.Max(0, best);
+            if (!ranked) { gold /= DuelRewardFactor; xp /= DuelRewardFactor; }
             p.gold += gold;
 
             // Capitaliser sur ses acquis : record de palier = gemmes bonus
@@ -252,7 +262,7 @@ namespace Gomies.Meta
 
             // coffre de victoire (si un emplacement est libre)
             string chest = null;
-            if (result.win)
+            if (result.win && ranked)
             {
                 int free = p.chests.FindIndex(c => c.IsEmpty);
                 if (free >= 0)

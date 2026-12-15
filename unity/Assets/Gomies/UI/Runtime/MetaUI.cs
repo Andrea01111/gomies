@@ -22,7 +22,7 @@ namespace Gomies.UI
     ///    ou le mode daltonien changent (OptionsStore.ChangedWhat).
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public sealed class MetaUI : MonoBehaviour
+    public sealed class MetaUI : MonoBehaviour, IMenuHost
     {
         [Tooltip("Police de l'interface (Lilita One). Assignée par Gomies > Setup > 7. Interface.")]
         [SerializeField] Font font;
@@ -66,6 +66,7 @@ namespace Gomies.UI
             GameEvents.MatchEnded += OnMatchEnded;
             GameEvents.PhaseChanged += OnPhaseChanged;
             OptionsStore.Ensure().ChangedWhat += OnOptionsChanged;
+            Services.Register<IMenuHost>(this); // le module Match n'affiche plus son accueil ni sa fin
             if (_started && Store.Ready) Connect(); // réactivation après un OnDisable
             Build();
         }
@@ -86,6 +87,7 @@ namespace Gomies.UI
             GameEvents.MatchEnded -= OnMatchEnded;
             GameEvents.PhaseChanged -= OnPhaseChanged;
             if (OptionsStore.Instance != null) OptionsStore.Instance.ChangedWhat -= OnOptionsChanged;
+            Services.Unregister<IMenuHost>(this);
             if (MetaStore.Instance != null)
             {
                 MetaStore.Instance.Changed -= OnProfileChanged;
@@ -365,6 +367,9 @@ namespace Gomies.UI
             if (Services.TryGet<IMatchLauncher>(out var launcher))
             {
                 launcher.StartMatch();
+                // la recherche d'adversaire (module Match) s'affiche à la place du menu ;
+                // une recherche annulée renvoie PhaseChanged(Home)
+                if (launcher.Busy) SetInMatch(true);
                 return;
             }
             if (demoMatchWhenNoLauncher) ShowPopup(Popups.DemoMatch(this));
@@ -385,6 +390,8 @@ namespace Gomies.UI
             else if (phase == MatchPhase.Home) { CloseEnd(); SetInMatch(false); }
             // End : l'écran de fin s'ouvre sur MatchReported
         }
+
+        bool IMenuHost.Visible => !_inMatch;
 
         void SetInMatch(bool on)
         {

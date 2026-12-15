@@ -131,7 +131,8 @@ namespace Gomies.Meta
         public static PlayerProfile TrackMatch(PlayerProfile fresh, MatchResult r, long now, Func<double> rng)
         {
             var p = Refresh(fresh, now, rng);
-            if (r == null) return p;
+            // l'entraînement ne fait pas progresser les quêtes (comme les récompenses, Rules.ApplyMatch)
+            if (r == null || GameModeUtil.Parse(r.mode) == GameMode.Training) return p;
             var s = r.stats ?? new MatchStats();
             p = Bump(p, QuestGoal.Play, 1, now, rng);
             p = Bump(p, QuestGoal.Win, r.win ? 1 : 0, now, rng);

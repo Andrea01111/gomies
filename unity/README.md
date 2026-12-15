@@ -36,15 +36,19 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Character` | `Gomies.Character` | Gomie (corps, moteur, gestes, vue, Attraper) | thread personnage |
 | `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
 | `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
+| `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
+| `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
+| `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
 | `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, réglages, fin de partie | thread interface |
 | `Options/Data` | `Gomies.Options.Data` (C# pur) | traductions (`Loc`, tables par clé, langues, formats), réglages (`PlayerOptions`, `OptionsRules`) | thread traductions |
 | `Options/Runtime` | `Gomies.Options` | `OptionsStore` : réglages de l'appareil (PlayerPrefs), langue de l'appareil, tables chargées depuis `Resources/GomiesLang` | thread traductions |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
-Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `UI`).
+Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
+Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
-et par `Services` / `GameEvents`. `Gomies.Options.Data` (C# pur, ne dépend que de `Core.Data`) peut être référencé
-par n'importe quel module qui affiche du texte (comme `Core.Data`).
+et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
+`Gomies.Options.Data` (C# pur, ne dépend que de `Core.Data`) peut être référencé par n'importe quel module qui affiche du texte (comme `Core.Data`).
 
 ## Interfaces communes (`Gomies.Core`)
 
@@ -68,6 +72,10 @@ Abonnement dans `OnEnable`, désabonnement dans `OnDisable`. Tous en `(Owner, in
 | `MatchEnded (MatchResult)` | flux de match | Meta (`MetaStore.ReportMatch`) |
 | `CameraShake (float)` | tous | `CameraRig` |
 
+`GameFeedback` (`Core/Runtime/FeedbackEvents.cs`) porte les retours « fins » qui ne sont pas des faits de partie :
+`Impact(force, pos)` (boing), `Splat(force, pos, couleur)`, `ProjectileFired/Hit`, `SpellCast`, `Countdown(3,2,1,0)`, `Ui(UiSound)`, `Wind(0..1)`.
+Les modules de gameplay les émettent sans dépendre de l'audio.
+
 ### Contrats
 - `IArenaSim` (implémenté par Arena, enregistré via `Services.Register<IArenaSim>(this)`) :
   `Spawn(owner, tier, pos, popVy)`, `LandDrop(owner, tier, pos, vel) → bool fusion`, `CountByTier(owner)`, `BestTier(owner)`, `Radius`.
@@ -75,6 +83,7 @@ Abonnement dans `OnEnable`, désabonnement dans `OnDisable`. Tous en `(Owner, in
   Brancher avec `CameraRig.Instance.SetTarget(target)` ; `null` = plan arène.
 - `ISpellLevels` (implémenté par Meta, `Services.Get<ISpellLevels>()`) : `SpellMultiplier(owner, cardId)` = `1 + 0,06 × (niveau − 1)`.
   Pour l'IA, le niveau vient de la ligue du joueur (`League.aiLevel`).
+- `ISpellCaster` (implémenté par Spells, `Services.Get<ISpellCaster>()`) : énergie, `CanCast`/`TryCast(owner, slot)`, `Power` (niveau figé), événement `SpellCast`.
 - `Services` : registre `Register/Get/TryGet/Unregister`, vidé à chaque Play.
 
 - `IMatchLauncher` (implémenté par le futur flux de match, `Services.Register<IMatchLauncher>(this)`) : `StartMatch()`, `QuitToMenu()`.
@@ -159,6 +168,61 @@ Sans éditeur, lancer `python3 unity/tools/gen_meta.py` après avoir ajouté des
 (dossiers, `.cs`, `.asmdef`, `.shader`, `.hlsl`) avec des GUID déterministes (dérivés du chemin), donc identiques d'une session à l'autre.
 Les `.meta` des `.glb` sont créés par l'éditeur à l'import : les committer à la première ouverture.
 
+## Phase de chute (module `Fall`)
+
+Détails et validation manuelle : [`Assets/Gomies/Fall/README.md`](Assets/Gomies/Fall/README.md).
+Contrats de la chute dans `Core/Runtime/FallContracts.cs` : `IFallMotor` / `IFallMotorFactory` (Character),
+`IArenaLanding` (Arena, avec reprise du `Rigidbody` et de la vue à l'atterrissage).
+
+## Personnage (`Gomies.Character`)
+
+Détails, conventions et validation : [`Assets/Gomies/Character/README.md`](Assets/Gomies/Character/README.md).
+Contrats ajoutés dans `Gomies.Core` (partagés par Character, Fall et Arena) :
+- `GomieContracts.cs` : `IGomieView`, `GomieAnimState` / `GomieAnimMode`, `IFallInput`, `IGomieViewFactory`.
+- `FallContracts.cs` (propriétaire : thread chute) : `IFallMotor`, `IFallMotorFactory`, `FallPlatform`, `IArenaLanding`.
+- `GrabContracts.cs` : `IGrabService` (bouton ✊), `GrabStatus`, `GrabEnd`.
+
+Implémentations enregistrées au lancement : `Services.Get<IGomieViewFactory>()` (vue GLB), `Services.Get<IFallMotorFactory>()`
+(`GomieCharacter`), `Services.Get<IGrabService>()` (`GrabSystem`). Entrée joueur : `PlayerFallInput` (`IFallInput` + `ICameraTarget`).
+Cap : 0 = face à −Z, glisser à droite = cap croissant.
+
+## Audio et effets visuels (`Gomies.Feedback`)
+
+Tout est **généré au lancement** : aucun fichier audio ni texture à licencier. L'objet persistant `[Feedback]`
+(AudioManager + FxManager) est créé automatiquement, rien à poser dans les scènes. Réglages : `Feedback/Resources/GomiesFeedback.asset`.
+
+- **Sons** : portage 1:1 du `Sfx` WebAudio du prototype (`boing`, `plip` par palier, `splat`, `pew`, `ding`, `tick`, `go`, `win`, `lose`, `spell`, vent)
+  + nouveaux : jackpot du GOMYSSAH, 6 sons d'interface. Synthé C# pur (`Feedback/Data/Synth.cs`) rendu sur un thread de fond (~0,5 s au total).
+- **Musique** : deux boucles de 8 mesures générées (`MusicComposer`) : menu (92 BPM, cloches) et partie (124 BPM, batterie + mélodie), fondu de 1,2 s.
+- **Remplacer par de vrais fichiers** (libres de droits) : dans `GomiesFeedback.asset`, « Remplacements » (son + palier) ou `menuMusic` / `matchMusic`.
+- **Réglages joueur** : `Services.Get<IFeedbackSettings>()` → `Muted`, `MusicVolume`, `SfxVolume`, `ShakeScale` (0 = secousses coupées), sauvés dans PlayerPrefs.
+- **Effets** (ParticleSystem configurés par code, un draw call par effet) : gouttes de gelée facettées (shader `Gomies/Goo`, toon + reflet),
+  étincelles additives, anneaux au sol, confettis de victoire. Mêmes paramètres que les `fx.goo.burst` du prototype.
+- **Post-process** : vignette légère ajoutée au profil de base (Setup) ; « pulse » sur fusions ≥ palier 3 et victoire
+  (bloom, saturation, exposition, aberration discrète) via un Volume runtime. Tout reste dans la passe uber d'URP (mobile).
+- **Secousse caméra** (`CameraRig`) : même amplitude et amortissement que le prototype, bruit de Perlin + léger roulis.
+
+| Événement | Son | Effet |
+|---|---|---|
+| `GomieLanded` | splat + boing | gouttes bonbon + camp, anneau |
+| `GomieMerged` | plip du palier (+ jackpot au GOMYSSAH) | 2 jets de gouttes, étincelles, anneau, pulse ≥ palier 3 |
+| `GomieDied` | splat fort | gros jet de gouttes |
+| `ScoreAdded` (toi) | ding | — |
+| `PhaseChanged` | Home → musique menu, Deck → musique partie, End → silence | nettoyage au début de partie |
+| `MatchEnded` | win / lose | confettis + pulse si victoire |
+
+### Valider l'audio et les effets dans l'éditeur
+
+1. Relancer **Gomies > Setup > Tout configurer** (ajoute la vignette au profil post-process).
+2. Ouvrir `Showcase.unity`, Play. Console : « Audio prêt (… ms) », aucune erreur de shader `Gomies/Goo`.
+3. Touches de test (Showcase uniquement, éditeur ou build de dev) : **1–7** fusion du palier 0 à 6 (au 7 : jackpot, confettis, pulse),
+   **L** atterrissage, **K** mort, **P** tir + impact, **B** rebond, **G** sort, **T** compte à rebours, **W / X** victoire / défaite,
+   **U** sons d'interface un par un, **M** musique menu → partie → aucune, **V** (maintenir) vent. Mobile : tap à 3 doigts = fusion.
+4. Vérifier : gouttes facettées qui rebondissent au sol, étincelles dorées, anneau au sol, secousse sans saccade, son panoramique gauche/droite.
+5. Test Runner > EditMode : `Gomies.Feedback.Tests` (synthé : bornes, déterminisme, boucles sans couture) au vert.
+
+Extraits à écouter sans Unity : `audio/` dans les fichiers du projet (planche de sons, deux musiques en double boucle).
+
 ## Interface (`Gomies.UI`)
 
 UI Toolkit construit **entièrement en C#** (pas d'UXML/USS) : `MetaUI` (sur `[UI]` de `Main.unity`, avec `UIDocument`) monte la barre du haut,
@@ -173,21 +237,12 @@ et l'écran de fin. Portrait 1080 × 1920, mise à l'échelle par la largeur, zo
   et émet un `MatchResult` simulé : toute la boucle (trophées, or, XP, coffre, quêtes, écran de fin) est testable dès maintenant.
 - Pendant la partie (`PhaseChanged` Deck/Fall/Arena) l'interface se cache ; l'écran de fin s'ouvre sur `MetaStore.MatchReported`.
 
-### Raccord avec le module Match (PR #13)
+### Raccord avec le module Match
 
-`Gomies.UI` ne référence pas `Gomies.Match`. Une fois les deux mergés, ajouter dans `Match/Runtime` un adaptateur
-(et désactiver l'accueil et l'écran de fin de `MatchUi`, en gardant sa recherche d'adversaire, son HUD et sa pause) :
-
-```csharp
-public sealed class MatchLauncher : IMatchLauncher
-{
-    public void StartMatch() => MatchDirector.Instance.PlayRanked();
-    public void QuitToMenu() => MatchDirector.Instance.QuitToMenu();
-}
-// au démarrage du directeur : Services.Register<IMatchLauncher>(new MatchLauncher());
-```
-Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT (menu déroulant) en étendant `IMatchLauncher`.
-`Quests.TrackMatch` devra ignorer `MatchResult.mode` = entraînement (le champ arrive avec #13).
+`Gomies.UI` ne référence pas `Gomies.Match` : COMBAT / REJOUER / MENU passent par `IMatchLauncher` (`Match/Runtime/MatchLauncher.cs`),
+et `MetaUI` s'enregistre comme `IMenuHost` : l'accueil et l'écran de fin sont ceux de l'interface méta, la recherche d'adversaire,
+le HUD et la pause restent ceux de `MatchUi`. Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT en étendant `IMatchLauncher`.
+L'entraînement ne fait progresser ni récompenses ni quêtes.
 
 ### Valider l'interface dans l'éditeur
 
@@ -257,3 +312,20 @@ et testent `Accessibility.ReduceMotion` pour leurs effets d'écran. Leurs textes
    « Automatique » affiche la langue détectée. Relancer : le choix est conservé.
 3. Profil › Réglages : Taille du texte « Très grand » (textes plus gros partout, retour à la ligne correct) ; Mode daltonien (pastilles Toi / IA
    et anneau de l'aperçu 3D changent) ; Réduire les animations (changement d'onglet sans glissement, coffres sans tremblement).
+
+## Partie complète (intégration des modules)
+
+Modules reliés seulement par `Gomies.Core` : la chute et l'arène s'inscrivent comme `IMatchParticipant` (adaptateurs ajoutés tout seuls),
+`SpellBridge` donne l'énergie aux IA de chute et d'arène, l'interface méta lance les parties via `IMatchLauncher`.
+Retours « fins » émis par le gameplay : chute → `Impact` (rebonds, chocs) et `Wind` (vitesse de chute du joueur) ;
+arène → `ProjectileFired/Hit`, `Impact` (murs, barrières, chute sur un adverse), `Splat` (flaques, parasites) ; sorts → `SpellCast` ; match → `Countdown` ; interface → `Ui`.
+
+### Valider dans l'éditeur
+
+1. **Gomies > Setup > Tout configurer + interface**, puis ouvrir `Main.unity` et **Gomies > Match > Installer la partie complète**. Enregistrer la scène.
+2. Play : accueil de l'interface méta → COMBAT → écran de recherche (MatchUi) → « 3, 2, 1, GO » → plateau, chute, arène pour de vrai (plus de partie simulée).
+3. Pendant la chute : son de vent qui monte avec la vitesse, « boing » sur les coraux ; l'IA met son bouclier seulement si elle a l'énergie (jauge rose qui baisse).
+4. Dans l'arène : tirs (pew), impacts, flaques ; sorts Aimant/Onde de l'IA payés en énergie.
+5. Fin : écran de fin de l'interface méta (trophées, coffre, quêtes) ; REJOUER relance une recherche, MENU revient à l'accueil.
+6. Pause (II) → ABANDONNER : défaite en classé, écran de fin, puis retour au menu.
+7. Test Runner > EditMode : tous les assemblies `*.Tests*` au vert.
