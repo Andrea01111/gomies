@@ -24,6 +24,8 @@ namespace Gomies.Meta
         public string offerId;       // buyOffer
         public string name;          // rename
         public string questId;       // claimQuest
+        public string referralCode;  // redeemReferral
+        public int referralConfirmed; // claimReferral (nombre d'amis confirmés, donné par le backend de parrainage)
     }
 
     public static class MetaActions
@@ -39,6 +41,9 @@ namespace Gomies.Meta
         public const string BuyOffer = "buyOffer";
         public const string Rename = "rename";
         public const string ClaimQuest = "claimQuest";
+        public const string RedeemReferral = "redeemReferral";
+        public const string ClaimReferral = "claimReferral";
+        public const string ReferralQualified = "referralQualified";
     }
 
     /// <summary>
@@ -74,6 +79,9 @@ namespace Gomies.Meta
                 case MetaActions.BuyOffer:    res = Rules.BuyOffer(p, a.offerId, now, rng); break;
                 case MetaActions.Rename:      res = Rules.Rename(p, a.name, now); break;
                 case MetaActions.ClaimQuest:  res = Quests.Claim(Quests.Refresh(p, now, rng), a.questId, now); break;
+                case MetaActions.RedeemReferral:    res = Referral.Redeem(p, a.referralCode, now, rng); break;
+                case MetaActions.ClaimReferral:     res = Referral.Claim(p, a.referralConfirmed, now, rng); break;
+                case MetaActions.ReferralQualified: res = Referral.MarkQualified(p, now); break;
                 default: throw new ArgumentException("Action inconnue : " + action);
             }
             if (!res.Ok) return res;

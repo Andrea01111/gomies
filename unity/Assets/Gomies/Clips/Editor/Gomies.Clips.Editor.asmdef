@@ -1,0 +1,21 @@
+{
+  "name": "Gomies.Clips.Editor",
+  "rootNamespace": "Gomies.Clips.Editor",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Clips.Core",
+    "Gomies.Clips"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -66,6 +66,7 @@ namespace Gomies.Meta
                 if (p.Card(c.Id) == null) p.cards.Add(new CardState { id = c.Id, level = 1, count = 0 });
             while (p.chests.Count < Catalog.ChestSlots) p.chests.Add(ChestSlot.Empty());
             if (p.quests == null) p.quests = new QuestState(); // profils d'avant les quêtes
+            if (p.referral == null) p.referral = new ReferralState(); // profils d'avant le parrainage
             return p;
         }
 

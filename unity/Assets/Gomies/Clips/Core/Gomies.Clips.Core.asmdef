@@ -1,0 +1,16 @@
+{
+  "name": "Gomies.Clips.Core",
+  "rootNamespace": "Gomies.Clips",
+  "references": [
+    "Gomies.Core.Data"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}
