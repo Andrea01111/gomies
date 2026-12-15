@@ -64,5 +64,9 @@ namespace Gomies.Core
         void RecordStat(Owner owner, MatchStat stat, float amount = 1f);
         /// <summary>La chute signale qu'un camp a épuisé ses lâchers (passe la partie en phase Arène quand les deux ont fini).</summary>
         void NotifyDropsExhausted(Owner owner);
+        /// <summary>Fin décidée hors du flux local (duel en ligne : verdict de l'hôte, déconnexion de l'adversaire).</summary>
+        void Conclude(Owner winner, string reason);
+        /// <summary>La partie vient d'être décidée (avant le ralenti de fin) : vainqueur, raison (MatchReasons).</summary>
+        event System.Action<Owner, string> Decided;
     }
 }

@@ -22,8 +22,11 @@ namespace Gomies.Meta
     {
         static MetaStore _instance;
 
-        /// <summary>Instance par défaut (adaptateur local). Remplaçable via Use().</summary>
-        public static MetaStore Instance => _instance ??= new MetaStore(new LocalProfileAdapter());
+        /// <summary>
+        /// Instance par défaut. L'adaptateur est choisi à l'Init : compte en ligne si le module Online a
+        /// enregistré IAccountService + IProfileBackend (Services), sinon partie invitée locale. Remplaçable via Use().
+        /// </summary>
+        public static MetaStore Instance => _instance ??= new MetaStore();
 
         public static void Use(MetaStore store)
         {
@@ -31,8 +34,12 @@ namespace Gomies.Meta
             _instance = store;
         }
 
-        public IProfileAdapter Adapter { get; }
-        public PlayerProfile Profile => Adapter.Profile;
+        public IProfileAdapter Adapter { get; private set; }
+        public PlayerProfile Profile => Adapter?.Profile;
+        /// <summary>Profil d'un compte en ligne (serveur) plutôt que partie invitée locale.</summary>
+        public bool Online => Adapter is OnlineProfileAdapter;
+        /// <summary>En ligne mais serveur injoignable : profil du cache, actions refusées.</summary>
+        public bool Offline => Adapter is OnlineProfileAdapter o && o.Offline;
         public bool Ready => Profile != null;
 
         /// <summary>Profil modifié (après Init, une action réussie ou Reset).</summary>
@@ -42,9 +49,40 @@ namespace Gomies.Meta
 
         bool _attached;
 
+        readonly bool _auto;
+
         public MetaStore(IProfileAdapter adapter)
         {
             Adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
+        }
+
+        /// <summary>Adaptateur choisi à l'Init selon les services en ligne présents.</summary>
+        MetaStore() { _auto = true; }
+
+        /// <summary>Fichier de la partie invitée (aussi la source de l'import au premier passage en ligne).</summary>
+        public const string GuestFile = "gomies.profile.v1.json";
+        public const string OnlineCacheFile = "gomies.online-cache.v1.json";
+
+        static IProfileAdapter ChooseAdapter()
+        {
+            if (Services.TryGet<IProfileBackend>(out var backend) && Services.TryGet<IAccountService>(out var accounts))
+            {
+                var json = Services.TryGet<IJsonCodec>(out var j) ? j : new JsonUtilityCodec();
+                return new OnlineProfileAdapter(backend, accounts, json, new FileProfileStorage(OnlineCacheFile), new FileProfileStorage(GuestFile));
+            }
+            return new LocalProfileAdapter(new FileProfileStorage(GuestFile));
+        }
+
+        /// <summary>
+        /// Recharge le profil (connexion, liaison à un autre compte, retour du réseau). En mode auto,
+        /// rebascule entre en ligne et invité si les services ont changé.
+        /// </summary>
+        public async Task<PlayerProfile> Reload()
+        {
+            if (_auto) Adapter = ChooseAdapter();
+            await Adapter.Load();
+            Changed?.Invoke(Profile);
+            return Profile;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -52,6 +90,7 @@ namespace Gomies.Meta
 
         public async Task<PlayerProfile> Init()
         {
+            if (Adapter == null) Adapter = ChooseAdapter();
             await Adapter.Load();
             Attach();
             Changed?.Invoke(Profile);
@@ -65,6 +104,12 @@ namespace Gomies.Meta
             _attached = true;
             Services.Register<ISpellLevels>(this);
             GameEvents.MatchEnded += OnMatchEnded;
+            if (Services.TryGet<IAccountService>(out var acc))
+            {
+                _accounts = acc;
+                _accountId = acc.Current?.accountId;
+                acc.Changed += OnAccountChanged;
+            }
         }
 
         public void Detach()
@@ -73,6 +118,21 @@ namespace Gomies.Meta
             _attached = false;
             Services.Unregister<ISpellLevels>(this);
             GameEvents.MatchEnded -= OnMatchEnded;
+            if (_accounts != null) _accounts.Changed -= OnAccountChanged;
+            _accounts = null;
+        }
+
+        IAccountService _accounts;
+        string _accountId;
+
+        // connexion à un autre compte (ou déconnexion) : on recharge le bon profil
+        async void OnAccountChanged(AccountSession s)
+        {
+            string id = s?.accountId;
+            if (id == _accountId) return;
+            _accountId = id;
+            try { await Reload(); }
+            catch (Exception e) { Debug.LogException(e); }
         }
 
         async void OnMatchEnded(MatchResult result)

@@ -34,8 +34,28 @@ namespace Gomies.Match
 
         public MatchConfig Config => config;
         public MatchFlow Flow { get; private set; }
-        /// <summary>Remplaçable par RemoteMatchmaker pour le duel en ligne.</summary>
+        /// <summary>
+        /// Matchmaking imposé (tests). null = automatique : OnlineMatchmaker si le module Online a branché
+        /// IOnlineDuelService (compte en ligne, serveur réel ou simulé), sinon LocalMatchmaker (bots hors ligne).
+        /// </summary>
         public IMatchmaker Matchmaker { get; set; }
+        LocalMatchmaker _localMatchmaker;
+        OnlineMatchmaker _onlineMatchmaker;
+        IOnlineDuelService _onlineService;
+
+        public IMatchmaker CurrentMatchmaker()
+        {
+            if (Matchmaker != null) return Matchmaker;
+            if (Services.TryGet<IOnlineDuelService>(out var svc) && svc.Available)
+            {
+                if (_onlineMatchmaker == null || _onlineService != svc) { _onlineService = svc; _onlineMatchmaker = new OnlineMatchmaker(svc); }
+                return _onlineMatchmaker;
+            }
+            return _localMatchmaker ??= new LocalMatchmaker { WaitScale = searchTimeScale };
+        }
+
+        /// <summary>Partie décidée (vainqueur, raison) : le duel en ligne l'annonce à l'adversaire (IMatchContext.Decided).</summary>
+        public event Action<Owner, string> Decided;
         public bool Searching { get; private set; }
         public MatchTicket LastTicket { get; private set; }
         public RuleResult LastRewards { get; private set; }
@@ -65,13 +85,13 @@ namespace Gomies.Match
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             Flow = new MatchFlow(config);
-            Matchmaker ??= new LocalMatchmaker { WaitScale = searchTimeScale };
             _seedCounter = (uint)DateTime.UtcNow.Ticks;
             Flow.PhaseChanged += OnPhase;
             Flow.CountdownTick += n => { Announce?.Invoke(n.ToString(), null, true); GameFeedback.RaiseCountdown(n); };
             Flow.Go += OnGo;
             Flow.OvertimeStarted += () => { Announce?.Invoke("PROLONGATION !", "le prochain point gagne", true); GameFeedback.RaiseCountdown(0); };
             Flow.Decided += OnDecided;
+            Flow.Decided += (w, r) => Decided?.Invoke(w, r);
             Flow.Finished += OnFinished;
         }
 
@@ -138,7 +158,7 @@ namespace Gomies.Match
             SearchStarted?.Invoke();
             try
             {
-                var ticket = await Matchmaker.FindMatch(request, _search.Token);
+                var ticket = await CurrentMatchmaker().FindMatch(request, _search.Token);
                 Searching = false;
                 LastTicket = ticket;
                 OpponentFound?.Invoke(ticket);
@@ -333,5 +353,6 @@ namespace Gomies.Match
         public float MaxEnergy => Services.TryGet<ISpellCaster>(out var c) && c.Running ? c.MaxEnergy : config.energy.max;
         public void RecordStat(Owner owner, MatchStat stat, float amount = 1f) => Flow.Record(owner, stat, amount);
         public void NotifyDropsExhausted(Owner owner) => Flow.OnExhausted(owner);
+        public void Conclude(Owner winner, string reason) => Flow.Conclude(winner, reason);
     }
 }

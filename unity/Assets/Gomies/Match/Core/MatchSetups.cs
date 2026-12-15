@@ -89,6 +89,16 @@ namespace Gomies.Match
             s.opponent = t.opponent;
             s.ai = AiProfiles.AtRating(t.rating);
             s.aiSpellLevel = Clamp(t.aiSpellLevel, 1, MaxSpellLevel);
+            if (t.duration > 0f) s.duration = t.duration;
+            if (t.fallsPerPlayer > 0) s.fallsPerPlayer = t.fallsPerPlayer;
+            if (t.online)
+            {
+                // vrai joueur en face : l'IA ne pilote pas son camp (c'est le réseau qui le fait)
+                s.online = true;
+                s.seat = t.seat;
+                s.ai = AiProfiles.For(AiDifficulty.Mannequin);
+                s.ai.difficulty = AiDifficulty.Normal;
+            }
             return s;
         }
 

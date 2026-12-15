@@ -2,8 +2,8 @@
 // GOMIES — Matchmaking. Hors ligne, LocalMatchmaker « trouve » un
 // adversaire fictif (bot) calé sur les trophées du joueur, avec une
 // attente simulée. La forme (MatchRequest → MatchTicket) est celle du
-// futur service en ligne : RemoteMatchmaker (Runtime) n'aura qu'à
-// remplir le même ticket depuis le serveur, avec isBot = false.
+// service en ligne : OnlineMatchmaker remplit le même ticket depuis le
+// serveur (IOnlineDuelService), avec isBot = false contre un humain.
 // ============================================================
 using System;
 using System.Threading;
@@ -43,6 +43,13 @@ namespace Gomies.Match
         public int aiSpellLevel = 1;
         /// <summary>Durée de recherche à afficher (s).</summary>
         public float searchSeconds = 2f;
+        /// <summary>Duel en ligne contre un vrai joueur (OnlineMatchmaker) : IA coupée, synchro par le module Online.</summary>
+        public bool online;
+        /// <summary>En ligne : siège local (A = hôte).</summary>
+        public DuelSeat seat = DuelSeat.A;
+        /// <summary>Durée et lâchers imposés par le serveur (0 = valeurs de MatchConfig).</summary>
+        public float duration;
+        public int fallsPerPlayer;
     }
 
     public interface IMatchmaker

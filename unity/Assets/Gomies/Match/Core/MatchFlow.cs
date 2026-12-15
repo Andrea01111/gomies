@@ -51,6 +51,11 @@ namespace Gomies.Match
         public Owner Winner { get; private set; }
         public string Reason { get; private set; }
         public MatchResult Result { get; private set; }
+        /// <summary>
+        /// Duel en ligne, siège invité : la partie ne se décide pas ici (chrono, GOMYSSAH, prolongation)
+        /// mais quand l'hôte l'annonce (Conclude), pour que les deux joueurs voient le même résultat.
+        /// </summary>
+        public bool Follower => Setup != null && Setup.online && Setup.seat == DuelSeat.B;
 
         readonly int[] _scores = new int[OwnerUtil.Count];
         readonly float[] _energy = new float[OwnerUtil.Count];
@@ -183,7 +188,7 @@ namespace Gomies.Match
             TimeLeft -= dt;
             if (TimeLeft > 0f) return;
             TimeLeft = 0f;
-            if (Overtime) return;
+            if (Overtime || Follower) return;
             int you = Score(Owner.You), ai = Score(Owner.Ai);
             if (you == ai && Config.overtime)
             {
@@ -193,8 +198,12 @@ namespace Gomies.Match
             else Decide(you >= ai ? Owner.You : Owner.Ai, MatchReasons.Score);
         }
 
-        void Decide(Owner winner, string reason)
+        /// <summary>Fin imposée de l'extérieur (verdict de l'hôte en ligne, adversaire déconnecté).</summary>
+        public void Conclude(Owner winner, string reason) => Decide(winner, reason, true);
+
+        void Decide(Owner winner, string reason, bool external = false)
         {
+            if (Follower && !external && reason != MatchReasons.Forfeit) return;
             if (State == FlowState.Ending || State == FlowState.Ended || State == FlowState.Idle) return;
             Winner = winner;
             Reason = reason;
@@ -238,6 +247,8 @@ namespace Gomies.Match
                 difficulty = Setup != null ? (int)Setup.ai.difficulty : (int)AiDifficulty.Normal,
                 opponent = Setup?.opponent?.name ?? "IA",
                 duration = Elapsed,
+                matchId = Setup?.matchId ?? "",
+                online = Setup != null && Setup.online,
             };
         }
 
