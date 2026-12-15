@@ -73,7 +73,6 @@ namespace Gomies.Online
                 if (!IsHost)
                 {
                     _arena.LocalLanding += OnLocalLanding;
-                    _arena.LocalMerge += OnLocalMerge;
                     _arena.LocalDrag += OnLocalDrag;
                 }
             }
@@ -96,23 +95,23 @@ namespace Gomies.Online
             _session.Send(DuelPacket.EventOf(e));
         }
 
-        /// <summary>Hôte : la partie est décidée localement (MatchFlow.Decided).</summary>
+        /// <summary>
+        /// La partie est décidée localement (MatchFlow.Decided). Abandon du joueur local : prévenir le serveur.
+        /// Hôte : annoncer la fin à l'invité. (Une fin reçue du réseau arrive ici déjà marquée Ended.)
+        /// </summary>
         public void OnLocalDecided(Owner winner, string reason, int scoreYou, int scoreAi)
         {
             if (_ended) return;
-            if (IsHost)
+            _ended = true;
+            if (reason == MatchReasonsWire.Forfeit)
             {
-                _ended = true;
-                int a = Map.Local == DuelSeat.A ? scoreYou : scoreAi;
-                int b = Map.Local == DuelSeat.A ? scoreAi : scoreYou;
-                _session.Send(DuelPacket.EndOf(Map.SeatOf(winner), reason, a, b));
+                if (winner == Owner.Ai) _session.Forfeit();
+                return;
             }
-            else if (reason == MatchReasonsWire.Forfeit && winner == Owner.Ai)
-            {
-                // l'invité abandonne
-                _ended = true;
-                _session.Forfeit();
-            }
+            if (!IsHost) return;
+            int a = Map.Local == DuelSeat.A ? scoreYou : scoreAi;
+            int b = Map.Local == DuelSeat.A ? scoreAi : scoreYou;
+            _session.Send(DuelPacket.EndOf(Map.SeatOf(winner), reason, a, b));
         }
 
         /// <summary>Abandon volontaire (bouton Abandonner).</summary>
@@ -144,11 +143,6 @@ namespace Gomies.Online
             if (_ended) return;
             LandingsSent++;
             _session.Send(DuelPacket.Land(Map.ToWire(l)));
-        }
-
-        void OnLocalMerge(int a, int b)
-        {
-            if (!_ended) _session.Send(DuelPacket.MergeReq(a, b));
         }
 
         void OnLocalDrag(NetDragPhase phase, int id, float x, float z, int releasedOn)
@@ -273,7 +267,6 @@ namespace Gomies.Online
             if (_arena != null)
             {
                 _arena.LocalLanding -= OnLocalLanding;
-                _arena.LocalMerge -= OnLocalMerge;
                 _arena.LocalDrag -= OnLocalDrag;
                 _arena.Replica = false;
             }

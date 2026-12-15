@@ -48,8 +48,8 @@ namespace Gomies.Online.Server
         public long GraceMs = 15_000;
         /// <summary>Le second joueur doit arriver dans ce délai, sinon partie annulée (ms).</summary>
         public long JoinTimeoutMs = 30_000;
-        /// <summary>Compte à rebours commun entre « tous prêts » et le GO (ms) : laisse passer la latence.</summary>
-        public long StartDelayMs = 1500;
+        /// <summary>Délai entre « tous prêts » et le GO commun (ms) : compte à rebours de 3 s + marge de latence.</summary>
+        public long StartDelayMs = 4000;
         /// <summary>Rapports attendus au plus ce délai après la fin (ms).</summary>
         public long ReportTimeoutMs = 10_000;
         /// <summary>Paquets max par seconde et par joueur (au-delà : ignorés).</summary>
@@ -203,7 +203,7 @@ namespace Gomies.Online.Server
                 case PacketKind.Ghost:
                     break;
                 case PacketKind.Land when !host:
-                    r.guestLandings++;
+                    if (p.landing.kind == NetLandingKind.Drop) r.guestLandings++;
                     break;
                 case PacketKind.Merge when !host:
                 case PacketKind.Drag when !host:

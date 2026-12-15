@@ -228,14 +228,14 @@ namespace Gomies.Online
         // ---- types composés ----
         static void WriteLanding(BinaryWriter w, NetLanding l)
         {
-            w.Write((byte)l.owner); w.Write((byte)l.tier);
+            w.Write((byte)l.kind); w.Write((byte)l.owner); w.Write((byte)l.tier);
             w.Write(l.x); w.Write(l.y); w.Write(l.z); w.Write(l.vx); w.Write(l.vy); w.Write(l.vz);
             w.Write(l.hitId); w.Write((sbyte)Math.Max(-1, Math.Min(127, l.candy)));
         }
 
         static NetLanding ReadLanding(BinaryReader r) => new NetLanding
         {
-            owner = OwnerOf(r.ReadByte()), tier = TierOf(r.ReadByte()),
+            kind = LandingKindOf(r.ReadByte()), owner = OwnerOf(r.ReadByte()), tier = TierOf(r.ReadByte()),
             x = F(r), y = F(r), z = F(r), vx = F(r), vy = F(r), vz = F(r),
             hitId = r.ReadInt32(), candy = r.ReadSByte(),
         };
@@ -346,6 +346,12 @@ namespace Gomies.Online
         {
             if (b > 1) throw new FormatException("Camp invalide");
             return (Owner)b;
+        }
+
+        static NetLandingKind LandingKindOf(byte b)
+        {
+            if (b > (byte)NetLandingKind.Twin) throw new FormatException("Atterrissage inconnu");
+            return (NetLandingKind)b;
         }
 
         static int TierOf(byte b)

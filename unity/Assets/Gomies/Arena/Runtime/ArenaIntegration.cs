@@ -19,12 +19,14 @@ namespace Gomies.Arena
         {
             Services.Register<IArenaSim>(this);
             Services.Register<IArenaLanding>(this);
+            RegisterNet();
         }
 
         void UnregisterServices()
         {
             Services.Unregister<IArenaSim>(this);
             Services.Unregister<IArenaLanding>(this);
+            UnregisterNet();
         }
 
         ArenaGomieInfo Info(GomieState g)
@@ -85,13 +87,22 @@ namespace Gomies.Arena
             return n;
         }
 
+        // duel en ligne, invité : la chute locale est jouée par l'hôte (ArenaNet)
         LandingResult IArenaLanding.LandDrop(Owner owner, Rigidbody body, IGomieView view, int hitId) =>
-            ToCore(LandDrop(owner, body, hitId > 0 ? Find(hitId) : null, ArenaConfig.DropTier, view));
+            _replica ? ReplicaLanding(owner, body, view, hitId)
+                     : ToCore(LandDrop(owner, body, hitId > 0 ? Find(hitId) : null, ArenaConfig.DropTier, view));
 
-        void IArenaLanding.Spawn(Owner owner, int tier, Vector3 position, float popVy, int candyIndex) =>
-            Spawn(owner, tier, position, popVy, candyIndex);
+        void IArenaLanding.Spawn(Owner owner, int tier, Vector3 position, float popVy, int candyIndex)
+        {
+            if (_replica) ReplicaSpawn(owner, NetLandingKind.Spawn, tier, position, popVy, candyIndex);
+            else Spawn(owner, tier, position, popVy, candyIndex);
+        }
 
-        void IArenaLanding.SpawnTwin(Owner owner, Vector3 position) => SpawnTwin(owner, position);
+        void IArenaLanding.SpawnTwin(Owner owner, Vector3 position)
+        {
+            if (_replica) ReplicaSpawn(owner, NetLandingKind.Twin, Tiers.DropTier, position, 0f, -1);
+            else SpawnTwin(owner, position);
+        }
     }
 
     // IGomieView (module Character) → IArenaGomieVisual

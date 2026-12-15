@@ -119,11 +119,11 @@ namespace Gomies.Online
         public float slack = 5f;
         public int fallsPerPlayer = 8;
         /// <summary>Jumeaux offerts, parasites, fusions en vol : apparitions max par siège.</summary>
-        public int maxSpawns = 80;
+        public int maxSpawns = 200;
         /// <summary>Fusions max par fenêtre glissante de 1 s.</summary>
         public int maxMergesPerSecond = 4;
-        /// <summary>Points max d'un seul événement de score (fusion bonus ×2 sur le palier final).</summary>
-        public int maxPointsPerEvent = 2 * 22 + 10;
+        /// <summary>Points max d'un seul événement de score (GOMYSSAH = 22, avec de la marge pour un futur bonus).</summary>
+        public int maxPointsPerEvent = 30;
         /// <summary>Écart toléré entre les atterrissages envoyés par l'invité et ceux joués par l'hôte.</summary>
         public int landingTolerance = 1;
 

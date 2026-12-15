@@ -40,6 +40,7 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
 | `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
 | `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, fin de partie | thread interface |
+| `Online` (+ `Online/Core`, `Online/Server` C# pur) | `Gomies.Online`, `Gomies.Online.Core`, `Gomies.Online.Server` (+ `Gomies.Online.Editor`) | comptes (invité, Apple/Google), profil côté serveur, duel en ligne (matchmaking, relais, synchro, arbitre anti-triche), mode simulé sans serveur — voir `Online/README.md` et `server/README.md` | thread duel en ligne |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
@@ -111,7 +112,8 @@ Portage 1:1 de `prototype/js/meta` (modèle Clash Royale choisi par Andrea : niv
 - `Meta/Data` (C# pur, réutilisable par un futur serveur) : `Catalog` (cartes, ligues, coffres, skins, boutique fictive),
   `PlayerProfile` (sérialisable `JsonUtility`), `Rules` (fonctions pures `(profil, entrée, now, rng) → RuleResult`, ne modifient jamais le profil reçu).
 - `Meta/Runtime` : `MetaStore` (façade), `IProfileAdapter` → `LocalProfileAdapter` (JSON dans `persistentDataPath`, profil illisible mis de côté),
-  `RemoteProfileAdapter` (squelette HTTP du duel en ligne : `GET /me`, `POST /me/actions/<action>`).
+  `OnlineProfileAdapter` (le serveur fait foi : actions envoyées au serveur qui exécute les mêmes `Rules`, cache pour le hors-ligne,
+  import unique du profil invité). `MetaStore` choisit l'adaptateur à l'`Init` selon les services du module `Online`, et recharge au changement de compte.
 
 ```csharp
 await MetaStore.Instance.Init();                       // charge ou crée le profil, branche ISpellLevels + MatchEnded
@@ -269,3 +271,9 @@ arène → `ProjectileFired/Hit`, `Impact` (murs, barrières, chute sur un adver
 5. Fin : écran de fin de l'interface méta (trophées, coffre, quêtes) ; REJOUER relance une recherche, MENU revient à l'accueil.
 6. Pause (II) → ABANDONNER : défaite en classé, écran de fin, puis retour au menu.
 7. Test Runner > EditMode : tous les assemblies `*.Tests*` au vert.
+
+## Duel en ligne et comptes (`Gomies.Online`)
+
+Détails : `Assets/Gomies/Online/README.md` (client, modes, validation) et `server/README.md` à la racine du dépôt (architecture serveur, contrat REST, anti-triche).
+Résumé : **Gomies > En ligne > Mode simulé**, puis Play sur `Main.unity` : compte invité créé, profil tenu par un serveur en mémoire,
+COMBAT trouve un rival simulé, duel synchronisé, verdict de l'arbitre puis récompenses décidées par le serveur.

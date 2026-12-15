@@ -364,5 +364,6 @@ namespace Gomies.Match
         public void RecordStat(Owner owner, MatchStat stat, float amount = 1f) => Flow.Record(owner, stat, amount);
         public void NotifyDropsExhausted(Owner owner) => Flow.OnExhausted(owner);
         public void Conclude(Owner winner, string reason) => Flow.Conclude(winner, reason);
+        public void SyncStart(float goIn) => Flow.SyncStart(goIn);
     }
 }

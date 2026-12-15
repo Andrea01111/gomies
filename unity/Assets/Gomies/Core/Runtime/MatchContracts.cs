@@ -66,6 +66,8 @@ namespace Gomies.Core
         void NotifyDropsExhausted(Owner owner);
         /// <summary>Fin décidée hors du flux local (duel en ligne : verdict de l'hôte, déconnexion de l'adversaire).</summary>
         void Conclude(Owner winner, string reason);
+        /// <summary>Duel en ligne : le GO commun est dans goIn secondes (le compte à rebours attend cet appel).</summary>
+        void SyncStart(float goIn);
         /// <summary>La partie vient d'être décidée (avant le ralenti de fin) : vainqueur, raison (MatchReasons).</summary>
         event System.Action<Owner, string> Decided;
     }

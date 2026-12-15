@@ -100,7 +100,9 @@ namespace Gomies.Arena
         void Begin(Vector2 screen)
         {
             var g = PickAt(screen, null);
-            if (g != null) arena.Rules.DragStart(g.State);
+            if (g == null) return;
+            arena.Rules.DragStart(g.State);
+            arena.NetDragStart(g.State);
         }
 
         void Move(Vector2 screen)
@@ -108,6 +110,7 @@ namespace Gomies.Arena
             if (!Dragging || !Floor(screen, out var w)) return;
             var o = arena.transform.position;
             arena.Rules.DragMove(w.x - o.x, w.z - o.z);
+            arena.NetDragMove(w.x - o.x, w.z - o.z);
         }
 
         void End(Vector2 screen)
@@ -117,6 +120,13 @@ namespace Gomies.Arena
             var target = PickAt(screen, dragged.Handle as ArenaGomie);
             GomieState t = target != null ? target.State : null;
             if (t == null || t.Tier != dragged.Tier) t = TwinInContact(dragged) ?? t;
+            if (arena.Replica)
+            {
+                // duel en ligne (invité) : la fusion se joue chez l'hôte, pas dans la réplique
+                arena.Rules.DragEnd(null);
+                arena.NetDragEnd(dragged, t);
+                return;
+            }
             arena.Rules.DragEnd(t);
         }
 

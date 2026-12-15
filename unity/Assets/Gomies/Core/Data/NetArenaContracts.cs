@@ -40,9 +40,20 @@ namespace Gomies.Core
         public float hp;
     }
 
+    public enum NetLandingKind : byte
+    {
+        /// <summary>Atterrissage du Gomie de la chute (IArenaLanding.LandDrop).</summary>
+        Drop = 0,
+        /// <summary>Apparition d'une fusion en vol (IArenaLanding.Spawn).</summary>
+        Spawn = 1,
+        /// <summary>Jumeau offert par une chute parfaite (IArenaLanding.SpawnTwin).</summary>
+        Twin = 2,
+    }
+
     /// <summary>Atterrissage d'un Gomie de la chute (envoyé par l'invité à l'hôte).</summary>
     public struct NetLanding
     {
+        public NetLandingKind kind;
         public Owner owner;
         public int tier;
         public float x, y, z, vx, vy, vz;
@@ -66,10 +77,12 @@ namespace Gomies.Core
         int Capture(List<NetGomie> into);
         /// <summary>Temps de match de l'arène (s), pour aligner la rotation de la cuvette.</summary>
         float Time { get; }
+        /// <summary>Centre de la cuvette dans le monde (les événements de jeu sont en coordonnées monde).</summary>
+        void GetOrigin(out float x, out float y, out float z);
 
         /// <summary>Hôte : un Gomie de l'adversaire distant atterrit (sa chute s'est faite chez lui).</summary>
         bool ApplyRemoteLanding(NetLanding landing);
-        /// <summary>Hôte : fusion demandée par le joueur distant (deux Gomies de son camp).</summary>
+        /// <summary>Hôte : fusion directe demandée par le joueur distant (deux Gomies de son camp).</summary>
         bool ApplyRemoteMerge(Owner owner, int idA, int idB);
         /// <summary>Hôte : glisser du joueur distant (x, z en repère arène ; releasedOnId à la fin, -1 sinon).</summary>
         void ApplyRemoteDrag(Owner owner, NetDragPhase phase, int id, float x, float z, int releasedOnId);
@@ -79,9 +92,7 @@ namespace Gomies.Core
 
         /// <summary>Invité : la chute locale vient d'atterrir (l'arène a rendu le corps, rien n'est simulé ici).</summary>
         event Action<NetLanding> LocalLanding;
-        /// <summary>Invité : le joueur a relâché un Gomie sur son jumeau.</summary>
-        event Action<int, int> LocalMerge;
-        /// <summary>Invité : glisser en cours (phase, id, x, z, releasedOnId).</summary>
+        /// <summary>Invité : glisser (phase, id, x, z, releasedOnId). Relâcher sur le jumeau = fusion, jouée par l'hôte.</summary>
         event Action<NetDragPhase, int, float, float, int> LocalDrag;
     }
 }

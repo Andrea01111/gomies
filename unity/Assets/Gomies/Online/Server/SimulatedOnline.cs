@@ -65,7 +65,7 @@ namespace Gomies.Online.Simulation
 
     // ---------------------------------------------------------------- comptes
 
-    sealed class SimAuthApi : IAuthApi
+    public sealed class SimAuthApi : IAuthApi
     {
         readonly GameServer _s;
         public SimAuthApi(GameServer s) { _s = s; }
@@ -255,7 +255,7 @@ namespace Gomies.Online.Simulation
                 // repère de l'hôte : l'invité arrive côté +z (repère local tourné de 180°)
                 _session.Send(DuelPacket.Land(new NetLanding
                 {
-                    owner = (Owner)(byte)DuelSeat.B, tier = Tiers.DropTier,
+                    kind = NetLandingKind.Drop, owner = (Owner)(byte)DuelSeat.B, tier = Tiers.DropTier,
                     x = (float)Math.Cos(ang) * rad, y = 3f, z = (float)Math.Sin(ang) * rad + 2f,
                     vy = -6f, hitId = -1, candy = -1,
                 }));

@@ -111,6 +111,8 @@ namespace Gomies.Match
             Result = null;
             CountdownLeft = Config.countdown;
             _lastCount = -1;
+            // duel en ligne : le compte à rebours attend l'heure du GO commune fixée par le serveur (SyncStart)
+            WaitingStart = setup.online;
             State = FlowState.Countdown;
             SetPhase(MatchPhase.Deck);
         }
@@ -154,11 +156,24 @@ namespace Gomies.Match
             }
         }
 
+        /// <summary>Duel en ligne : compte à rebours figé tant que le serveur n'a pas donné l'heure du GO.</summary>
+        public bool WaitingStart { get; private set; }
+
+        /// <summary>Le GO commun est dans goIn secondes (heure du serveur convertie en heure locale).</summary>
+        public void SyncStart(float goIn)
+        {
+            if (State != FlowState.Countdown) return;
+            WaitingStart = false;
+            CountdownLeft = Math.Max(0f, goIn);
+        }
+
         void TickCountdown(float dt)
         {
+            if (WaitingStart) return;
             CountdownLeft -= dt;
             int n = (int)Math.Ceiling(CountdownLeft);
-            if (n != _lastCount && n >= 1)
+            // au-delà du compte à rebours normal (attente du GO commun) : rien à annoncer
+            if (n != _lastCount && n >= 1 && n <= Math.Ceiling(Config.countdown))
             {
                 _lastCount = n;
                 CountdownTick?.Invoke(n);
