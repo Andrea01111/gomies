@@ -1,0 +1,24 @@
+{
+  "name": "Gomies.Character.Tests.PlayMode",
+  "rootNamespace": "Gomies.Character.Tests",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Character",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

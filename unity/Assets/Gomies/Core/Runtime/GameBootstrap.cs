@@ -20,6 +20,7 @@ namespace Gomies.Core
         {
             GameEvents.Reset();
             Services.Clear();
+            MatchParticipants.Clear();
             Config = null;
         }
 

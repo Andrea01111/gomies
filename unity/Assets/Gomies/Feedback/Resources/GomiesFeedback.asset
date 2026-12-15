@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 78cbd29cf1675fdcbdcfff099b2b5ff6, type: 3}
+  m_Name: GomiesFeedback
+  m_EditorClassIdentifier: 
+  autoCreate: 1
+  gooShader: {fileID: 4800000, guid: 2cdd1e8cab205f90be58d963db3c7188, type: 3}
+  glowShader: {fileID: 4800000, guid: 5add50130e3c5bf3b93d6dc97b410644, type: 3}
+  masterGain: 0.55
+  musicGain: 0.42
+  pitchJitter: 0.04
+  voices: 16
+  sfxSampleRate: 44100
+  musicSampleRate: 32000
+  overrides: []
+  menuMusic: {fileID: 0}
+  matchMusic: {fileID: 0}
+  maxGoo: 220
+  maxSparkles: 160
+  maxConfetti: 140
+  floorY: 0.02
+  pulseStrength: 1

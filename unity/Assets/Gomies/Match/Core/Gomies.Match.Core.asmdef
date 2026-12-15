@@ -1,0 +1,17 @@
+{
+  "name": "Gomies.Match.Core",
+  "rootNamespace": "Gomies.Match",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Meta.Data"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}
