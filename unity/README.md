@@ -1,0 +1,144 @@
+# Gomies — projet Unity
+
+Portage du prototype Three.js (`prototype/`) vers Unity, mobile d'abord.
+Le prototype reste la référence de gameplay tant que le portage n'est pas terminé.
+
+- **Unity 6.7 LTS** (`6000.7.x`), **URP 17.x**, portrait 9:16, Android + iOS.
+- Packages : URP, glTFast (import des `.glb`), Input System, Test Framework (voir `Packages/manifest.json`).
+  URP est un paquet « cœur » : Unity aligne sa version sur l'éditeur à l'ouverture.
+
+## Premier lancement (éditeur)
+
+1. Unity Hub > Add > choisir le dossier `unity/`. Ouvrir avec Unity 6.7 LTS (si Hub propose une autre 6.x, accepter : les paquets se mettent à jour).
+2. Attendre l'import (glTFast importe les `.glb` de `Assets/Gomies/Art/Models`).
+3. Menu **Gomies > Setup > Tout configurer**. Le menu :
+   - crée l'asset URP mobile (`Assets/Gomies/Settings/`) et l'assigne (Graphics + Quality) ;
+   - écrit les couches physiques (voir « Couches »), la gravité `-30`, le pas fixe `1/120` ;
+   - règle le Player (portrait, nom, identifiant `com.gomies.game`, IL2CPP, ARM64) ;
+   - crée `GameConfig`, `ModelLibrary` (liste des `.glb`), le ciel, le post-process (ACES + exposition 1.22 comme le prototype, léger bloom)
+     et les scènes `Main.unity` (vide, points d'ancrage `[Fall]`, `[Arena]`, `[UI]`) et `Showcase.unity` (vitrine de validation), ajoutées aux Build Settings.
+4. Ouvrir `Showcase.unity`, Play. Voir « Valider le socle » plus bas.
+
+Chaque étape existe aussi seule dans le menu **Gomies > Setup** (relançable sans risque).
+
+## Arborescence et modules
+
+Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/Gomies/<Module>/`
+(`Runtime/`, `Tests/EditMode/`, `Tests/PlayMode/`) avec le namespace `Gomies.<Module>`.
+
+| Dossier | asmdef | Rôle | Propriétaire |
+|---|---|---|---|
+| `Core/Data` | `Gomies.Core.Data` (C# pur, `noEngineReferences`) | `Owner`, `Tiers`, `MatchResult` | socle |
+| `Core/Runtime` | `Gomies.Core` | `GameEvents`, contrats (`IArenaSim`, `ICameraTarget`, `ISpellLevels`), `Services`, `Layers`, `ShaderIds`, `Palette`, `GameConfig`, `GameBootstrap` | socle |
+| `Meta/Runtime` | `Gomies.Meta` | profil joueur, cartes, coffres, boutique, ligues (portage de `prototype/js/meta`) | socle |
+| `Rendering/Runtime` + `Rendering/Shaders` | `Gomies.Rendering` | `CameraRig`, `GomieMaterials`, `ModelLibrary`, `SkyGradient`, shaders | socle |
+| `Editor` | `Gomies.Editor` | menu Gomies > Setup | socle |
+| `Character` | `Gomies.Character` | Gomie (corps, moteur, gestes, vue, Attraper) | thread personnage |
+| `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
+| `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
+| `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
+
+Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`).
+Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
+et par `Services` / `GameEvents`.
+
+## Interfaces communes (`Gomies.Core`)
+
+### Données (C# pur)
+- `Owner { You, Ai }` + `OwnerUtil.Opponent()`, `.Key()` (`"you"`/`"ai"`).
+- `Tiers.All[i]` : `Name`, `R` (échelle visuelle), `HitRadius` (= `R * 0.42`), `Hp`, `Attack?` (`Damage`, `Cooldown`, `Range`), `Points`.
+  `Tiers.DropTier = 0`, `Tiers.FinalTier = 6` (GOMYSSAH), `Tiers.Accessory[i]` (nom du GLB d'accessoire).
+- `MatchResult { win, reason, scoreYou, scoreAi, stats }` : envoyé à la méta en fin de partie.
+
+### Événements (`GameEvents`)
+Abonnement dans `OnEnable`, désabonnement dans `OnDisable`. Tous en `(Owner, int tier, Vector3 pos)` sauf indiqué.
+
+| Événement | Émis par | Écouté par |
+|---|---|---|
+| `GomieLanded` | Fall | HUD, audio, stats |
+| `GomieSpawned` | Arena | HUD |
+| `GomieMerged` (nouveau palier) | Arena | HUD, score, caméra, méta (stats) |
+| `GomieDied` | Arena | HUD, stats |
+| `ScoreAdded (owner, pts, pos)` | Arena / match | HUD |
+| `PhaseChanged (MatchPhase)` | flux de match | caméra, HUD, modules |
+| `MatchEnded (MatchResult)` | flux de match | Meta (`MetaStore.ReportMatch`) |
+| `CameraShake (float)` | tous | `CameraRig` |
+
+### Contrats
+- `IArenaSim` (implémenté par Arena, enregistré via `Services.Register<IArenaSim>(this)`) :
+  `Spawn(owner, tier, pos, popVy)`, `LandDrop(owner, tier, pos, vel) → bool fusion`, `CountByTier(owner)`, `BestTier(owner)`, `Radius`.
+- `ICameraTarget` (implémenté par le pilote du Gomie du joueur) : `Position`, `Heading` (rad), `Pitch` (rad), `Mode` (`Deck`/`Fall`/`Arena`).
+  Brancher avec `CameraRig.Instance.SetTarget(target)` ; `null` = plan arène.
+- `ISpellLevels` (implémenté par Meta, `Services.Get<ISpellLevels>()`) : `SpellMultiplier(owner, cardId)` = `1 + 0,06 × (niveau − 1)`.
+  Pour l'IA, le niveau vient de la ligue du joueur (`League.aiLevel`).
+- `Services` : registre `Register/Get/TryGet/Unregister`, vidé à chaque Play.
+
+### Couches physiques (`Layers`)
+`6 Gomie`, `7 ArenaFloor`, `8 Tube`, `9 Obstacle`, `10 Platform`, `11 Trigger`. Utiliser les constantes, jamais de chaînes.
+
+### Shaders (`ShaderIds`)
+| Shader | Usage | Propriétés |
+|---|---|---|
+| `Gomies/Jelly` | corps des Gomies : toon 3 bandes, rim gummy, paillettes, wobble des sommets, passe d'outline couleur du camp | `_BaseColor`, `_OwnerColor`, `_OutlineWidth`, `_Wobble`, `_Seed`, `_Sparkle`, `_Flash` |
+| `Gomies/Toon` | décor, membres, accessoires | `_BaseColor`, `_Flash` |
+| `Gomies/Glow` | halos, projectiles, anneaux (unlit additif) | `_BaseColor`, `_Intensity` |
+
+Valeurs par instance via `MaterialPropertyBlock` (`GomieMaterials.SetWobble`, `SetOwner`, `SetFlash`).
+Le temps de l'animation vient de `_Time` (Unity) ; `_Seed` désynchronise les Gomies.
+
+### Paramètres globaux
+`GameBootstrap` (premier objet de `Main.unity`) applique `GameConfig` : gravité `-30`, pas fixe `1/120`,
+`maximumDeltaTime 0.05`, 60 FPS, brouillard. `GameBootstrap.Config` donne la config aux modules.
+Les réglages propres à un module restent dans son ScriptableObject (`GomieTuning`, etc.).
+
+## Méta-progression (`Gomies.Meta.Data` + `Gomies.Meta`)
+
+Portage 1:1 de `prototype/js/meta` (modèle Clash Royale choisi par Andrea : niveaux de cartes = bonus en partie, IA calée sur la ligue).
+
+- `Meta/Data` (C# pur, réutilisable par un futur serveur) : `Catalog` (cartes, ligues, coffres, skins, boutique fictive),
+  `PlayerProfile` (sérialisable `JsonUtility`), `Rules` (fonctions pures `(profil, entrée, now, rng) → RuleResult`, ne modifient jamais le profil reçu).
+- `Meta/Runtime` : `MetaStore` (façade), `IProfileAdapter` → `LocalProfileAdapter` (JSON dans `persistentDataPath`, profil illisible mis de côté),
+  `RemoteProfileAdapter` (squelette HTTP du duel en ligne : `GET /me`, `POST /me/actions/<action>`).
+
+```csharp
+await MetaStore.Instance.Init();                       // charge ou crée le profil, branche ISpellLevels + MatchEnded
+MetaStore.Instance.Changed += RefreshUi;
+var res = await MetaStore.Instance.Act(MetaActions.UpgradeCard, new ActionArgs { cardId = "shield" });
+if (!res.Ok) Toast(res.error);
+float k = Services.Get<ISpellLevels>().SpellMultiplier(Owner.You, "shield"); // en partie
+GameEvents.RaiseMatchEnded(result);                    // fin de partie → récompenses (MetaStore.MatchReported)
+```
+Actions : `reportMatch`, `startUnlock`, `openChest`, `claimFree`, `upgradeCard`, `buySkin`, `equipSkin`, `buyDaily`, `buyOffer`, `rename`.
+Minuteurs de coffres accélérés (`Catalog.DemoTimeScale` = 1 h → 1 min). Boutique fictive, aucun paiement.
+
+## Rendu (`Gomies.Rendering`)
+
+- `ModelLibrary.Active.Get("gomie", parent)` : clone d'un `.glb`, matériaux remplacés selon le contrat de noms (`GomieMaterials.Convert`).
+- `new GomieSkin(model, candy, owner)` : corps Jelly + membres teintés ; `SetWobble`, `SetCandy`, `SetOwner`, `SetFlash`, `SetOutlineWidth`.
+- `GomieMaterials.Toon(color)`, `.Unlit(color)`, `.Glow(color, intensity)`, `.JellyShared` : matériaux partagés par couleur.
+- `CameraRig` (sur la Main Camera) : portage de `_updateCamera` (plateau, chute → visée, arène fixe), secousse amortie.
+  Les réglages caméra sont dans `GameConfig` (section « Caméra »).
+- `SocleShowcase` : vitrine de validation uniquement (pas du gameplay).
+
+## Valider le socle dans l'éditeur
+
+Les sessions cloud n'ont pas d'éditeur Unity : rien n'a été compilé ni rendu. À vérifier à la première ouverture :
+
+1. **Console sans erreur** après import (C# et shaders). En cas d'erreur de shader URP, noter la version d'URP affichée par le Package Manager.
+2. **Gomies > Setup > Tout configurer** : la console affiche « ModelLibrary : 27 modèles » et aucune erreur « GLB non importés ».
+3. **Showcase.unity > Play** :
+   - 7 Gomies alignés du P'tit Gom au GOMYSSAH (taille croissante, accessoires antenne → auréole), gelée colorée avec reflet et paillettes,
+     outline cyan (toi) / rose (IA) alternée, anneau lumineux au sol ;
+   - décor (tour, podium, coraux, cristal…) en toon 3 bandes, ombres douces, ciel en dégradé ;
+   - Espace / clic / tap : les Gomies tremblent (wobble) et la caméra secoue ; C (ou 2e doigt) : bascule plan arène / caméra de chute qui tourne.
+4. **Window > General > Test Runner > EditMode > Run All** : `Gomies.Meta.Tests` (règles, coffres, boutique, sauvegarde) au vert.
+5. Build Android de test (facultatif) : File > Build Profiles > Android, scène `Main` en premier.
+
+Points sensibles, si quelque chose ne va pas : nom des nœuds glTF après import (le contrat attend `Body`, `EyeL`, `ArmLMesh`…),
+réglages URP écrits par nom de champ sérialisé (un avertissement « Réglage absent » indique un champ renommé, à régler à la main).
+
+## Fichiers `.meta`
+
+Sans éditeur, lancer `python3 unity/tools/gen_meta.py` après avoir ajouté des fichiers : il crée les `.meta` manquants
+(dossiers, `.cs`, `.asmdef`, `.shader`, `.hlsl`) avec des GUID déterministes (dérivés du chemin), donc identiques d'une session à l'autre.
+Les `.meta` des `.glb` sont créés par l'éditeur à l'import : les committer à la première ouverture.
