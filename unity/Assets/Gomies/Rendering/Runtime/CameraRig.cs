@@ -30,6 +30,12 @@ namespace Gomies.Rendering
         float _yaw;
         bool _snap = true;
         float _shake;
+        float _shakeTime;
+
+        /// <summary>Fréquence du bruit de secousse (Hz approx.).</summary>
+        public float ShakeFrequency = 22f;
+        /// <summary>Roulis max (degrés) pour une amplitude de 1.</summary>
+        public float ShakeRollDegrees = 2.2f;
 
         GameConfig Cfg
         {
@@ -64,7 +70,10 @@ namespace Gomies.Rendering
         /// <summary>Le prochain cadrage sera immédiat (nouvelle partie, téléportation).</summary>
         public void Snap() => _snap = true;
 
-        public void AddShake(float amount) => _shake = Mathf.Min(_shake + amount, 2.4f);
+        public void AddShake(float amount) => _shake = Mathf.Min(_shake + Mathf.Max(0f, amount), 2.4f);
+
+        /// <summary>Amplitude de secousse courante (avant échelle joueur).</summary>
+        public float ShakeAmount => _shake;
 
         void LateUpdate()
         {
@@ -84,16 +93,32 @@ namespace Gomies.Rendering
             t.position = _pos;
             t.LookAt(_look);
 
-            // secousse : bruit blanc amorti (Shake de visuals.js)
+            ApplyShake(t, dt);
+        }
+
+        /// <summary>
+        /// Secousse amortie (Shake de visuals.js : décroissance exp(-5.5·dt), plafond 2.4).
+        /// Le bruit blanc du prototype est remplacé par un bruit de Perlin à ~22 Hz
+        /// (même amplitude, moins de « grésillement » sur écran 120 Hz) avec un
+        /// léger roulis. L'échelle vient des réglages joueur (IFeedbackSettings, 0 = coupée).
+        /// </summary>
+        void ApplyShake(Transform t, float dt)
+        {
             _shake *= Mathf.Exp(-5.5f * dt);
             if (_shake < 0.001f) _shake = 0f;
-            if (_shake > 0f)
-            {
-                t.position += new Vector3(
-                    (Random.value - 0.5f) * _shake * 0.9f,
-                    (Random.value - 0.5f) * _shake * 0.9f,
-                    (Random.value - 0.5f) * _shake * 0.5f);
-            }
+            if (_shake <= 0f) return;
+
+            float scale = Services.TryGet<IFeedbackSettings>(out var fs) ? fs.ShakeScale : 1f;
+            float a = _shake * scale;
+            if (a <= 0f) return;
+            _shakeTime += dt * ShakeFrequency;
+            float nx = Mathf.PerlinNoise(_shakeTime, 0.13f) - 0.5f;
+            float ny = Mathf.PerlinNoise(17.7f, _shakeTime) - 0.5f;
+            float nz = Mathf.PerlinNoise(_shakeTime, 41.3f) - 0.5f;
+            float nr = Mathf.PerlinNoise(73.1f, _shakeTime) - 0.5f;
+            // Perlin centré ∈ ~[-0.5, 0.5] comme (random - 0.5) ; ×1.6 pour garder l'énergie du bruit blanc
+            t.position += t.right * (nx * a * 0.9f * 1.6f) + t.up * (ny * a * 0.9f * 1.6f) + t.forward * (nz * a * 0.5f * 1.6f);
+            t.Rotate(0f, 0f, nr * a * ShakeRollDegrees, Space.Self);
         }
 
         void ComputeDesired(float dt, out Vector3 pos, out Vector3 look, out float lambda)
