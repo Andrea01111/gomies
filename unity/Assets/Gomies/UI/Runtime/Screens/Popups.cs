@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -18,7 +19,7 @@ namespace Gomies.UI
             var p = new Popup(app, title);
             p.Body.Add(Para(message));
             var row = new VisualElement().Row(Justify.Center).Mar(16, 0, 0, 0);
-            row.With(Ui.GreyButton("Annuler", p.Close, UiTheme.FontM).Mar(0, 20, 0, 0),
+            row.With(Ui.GreyButton(Loc.T("common.cancel"), p.Close, UiTheme.FontM).Mar(0, 20, 0, 0),
                      Ui.GreenButton(yes, () => { p.Close(); onYes(); }, UiTheme.FontM, priceIcon));
             p.Body.Add(row);
             return p;
@@ -26,26 +27,27 @@ namespace Gomies.UI
 
         public static Popup Rename(MetaUI app)
         {
-            var p = new Popup(app, "Ton pseudo");
+            var p = new Popup(app, Loc.T("rename.title"));
             var field = new TextField { value = app.Profile.name, maxLength = 16 };
-            field.style.fontSize = UiTheme.FontL;
+            field.style.fontSize = UiTheme.FontL * UiTheme.TextScale;
             field.style.width = Length.Percent(100);
             field.style.height = 120;
             field.style.marginBottom = 30;
-            p.Body.With(Para("2 à 16 caractères", UiTheme.FontS, UiTheme.TextDim), field,
-                Ui.GreenButton("Valider", () => app.Act(MetaActions.Rename, new ActionArgs { name = field.value }, _ => p.Close())));
+            p.Body.With(Para(Loc.T("rename.hint"), UiTheme.FontS, UiTheme.TextDim), field,
+                Ui.GreenButton(Loc.T("rename.ok"), () => app.Act(MetaActions.Rename, new ActionArgs { name = field.value }, _ => p.Close())));
             return p;
         }
 
         public static Popup LevelUp(MetaUI app, MetaEvent ev)
         {
-            var p = new Popup(app, "Niveau supérieur !", UiTheme.Green);
+            var p = new Popup(app, Loc.T("levelup.title"), UiTheme.Green);
+            Accessibility.Haptic();
             var hex = new VisualElement().Size(260, 260).Center().With(new Icon(IconKind.Hex, 260).Fill(), Ui.Text(ev.level.ToString(), UiTheme.FontTitle));
-            p.Body.With(hex.Mar(0, 0, 20, 0), Para("Tu passes au niveau " + ev.level + " !"));
+            p.Body.With(hex.Mar(0, 0, 20, 0), Para(Loc.T("levelup.msg", ev.level)));
             var row = new VisualElement().Row(Justify.Center).Mar(0, 0, 30, 0);
             if (ev.rewardGold > 0) row.Add(Reward(IconKind.Coin, "+" + Fmt.Num(ev.rewardGold)));
             if (ev.rewardGems > 0) row.Add(Reward(IconKind.Gem, "+" + Fmt.Num(ev.rewardGems)));
-            p.Body.With(row, Ui.GoldButton("Super !", p.Close));
+            p.Body.With(row, Ui.GoldButton(Loc.T("common.great"), p.Close));
             p.Body.schedule.Execute(() => Tween.Pop(hex)).StartingIn(80);
             return p;
         }
@@ -53,12 +55,13 @@ namespace Gomies.UI
         public static Popup NewLeague(MetaUI app, LeagueDef league)
         {
             var color = UiTheme.LeagueColor(league);
-            var p = new Popup(app, "Nouvelle ligue !", color);
+            var p = new Popup(app, Loc.T("league.new_title"), color);
+            Accessibility.Haptic();
             var icon = new Icon(UiTheme.LeagueIcon(league.Id), 280);
-            p.Body.With(icon.Mar(0, 0, 16, 0), Ui.Text(league.Name, UiTheme.FontXl).Mar(0, 0, 16, 0),
-                Para("L'IA lance maintenant ses sorts au niveau " + league.AiLevel + ".", UiTheme.FontM, UiTheme.TextDim));
-            if (league.Id == "olympe") p.Body.Add(Para("Couronne débloquée dans l'Apparence !", UiTheme.FontM, UiTheme.Gold));
-            p.Body.Add(Ui.GoldButton("En avant !", p.Close));
+            p.Body.With(icon.Mar(0, 0, 16, 0), Ui.Text(Names.League(league), UiTheme.FontXl).Mar(0, 0, 16, 0),
+                Para(Loc.T("league.new_ai", league.AiLevel), UiTheme.FontM, UiTheme.TextDim));
+            if (league.Id == "olympe") p.Body.Add(Para(Loc.T("league.crown_unlocked"), UiTheme.FontM, UiTheme.Gold));
+            p.Body.Add(Ui.GoldButton(Loc.T("league.go"), p.Close));
             p.Body.schedule.Execute(() => Tween.Pop(icon)).StartingIn(80);
             return p;
         }
@@ -76,11 +79,11 @@ namespace Gomies.UI
         /// </summary>
         public static Popup DemoMatch(MetaUI app)
         {
-            var p = new Popup(app, "Duel de démonstration", UiTheme.Pink);
-            p.Body.Add(Para("Le duel n'est pas encore branché dans cette scène. Simule un résultat pour tester la progression.", UiTheme.FontM, UiTheme.TextDim));
+            var p = new Popup(app, Loc.T("demo.title"), UiTheme.Pink);
+            p.Body.Add(Para(Loc.T("demo.msg"), UiTheme.FontM, UiTheme.TextDim));
             var row = new VisualElement().Row(Justify.Center);
-            row.With(Ui.GreenButton("Victoire", () => { p.Close(); GameEvents.RaiseMatchEnded(Simulate(true)); }, UiTheme.FontM, IconKind.Trophy).Mar(0, 20, 0, 0),
-                     Ui.GreyButton("Défaite", () => { p.Close(); GameEvents.RaiseMatchEnded(Simulate(false)); }, UiTheme.FontM));
+            row.With(Ui.GreenButton(Loc.T("result.win"), () => { p.Close(); GameEvents.RaiseMatchEnded(Simulate(true)); }, UiTheme.FontM, IconKind.Trophy).Mar(0, 20, 0, 0),
+                     Ui.GreyButton(Loc.T("result.loss"), () => { p.Close(); GameEvents.RaiseMatchEnded(Simulate(false)); }, UiTheme.FontM));
             p.Body.Add(row);
             return p;
         }
@@ -113,7 +116,7 @@ namespace Gomies.UI
         readonly VisualElement _buttons;
         VisualElement _payBtn;
 
-        public ChestInfoPopup(MetaUI app, int slot) : base(app, Catalog.Chests[app.Profile.chests[slot].type].Name, UiTheme.ChestColor(app.Profile.chests[slot].type))
+        public ChestInfoPopup(MetaUI app, int slot) : base(app, Names.Chest(app.Profile.chests[slot].type), UiTheme.ChestColor(app.Profile.chests[slot].type))
         {
             _slot = slot;
             var def = Catalog.Chests[app.Profile.chests[slot].type];
@@ -121,11 +124,11 @@ namespace Gomies.UI
             Body.Add(icon.Mar(0, 0, 20, 0));
 
             var grid = new VisualElement().Row(Justify.Center).Wrap().Mar(0, 0, 24, 0);
-            grid.Add(Popups.Reward(IconKind.Coin, def.GoldMin + "–" + def.GoldMax));
+            grid.Add(Popups.Reward(IconKind.Coin, Fmt.Num(def.GoldMin) + "–" + Fmt.Num(def.GoldMax)));
             grid.Add(Popups.Reward(IconKind.Cards, "×" + def.Cards));
             if (def.GemsMax > 0) grid.Add(Popups.Reward(IconKind.Gem, def.GemsMin + "–" + def.GemsMax));
             Body.Add(grid);
-            Body.Add(Ui.Text("Durée d'ouverture : " + Fmt.Duration(Rules.ChestDurationMs(def.Id)), UiTheme.FontS, UiTheme.TextDim).Mar(0, 0, 24, 0));
+            Body.Add(Ui.Text(Loc.T("chest.duration", Fmt.Duration(Rules.ChestDurationMs(def.Id))), UiTheme.FontS, UiTheme.TextDim).Mar(0, 0, 24, 0));
             _buttons = new VisualElement().Row(Justify.Center);
             Body.Add(_buttons);
             Build(Fmt.NowMs());
@@ -139,10 +142,10 @@ namespace Gomies.UI
             var s = p.chests[_slot];
             var state = Rules.ChestState(s, now);
             if (state == Rules.ChestStateKind.Locked && !MetaQuery.AnyUnlocking(p, now))
-                _buttons.Add(Ui.BlueButton("Déverrouiller", () => App.Act(MetaActions.StartUnlock, new ActionArgs { slot = _slot }, _ => Close()), UiTheme.FontM).Mar(0, 20, 0, 0));
+                _buttons.Add(Ui.BlueButton(Loc.T("slot.unlock"), () => App.Act(MetaActions.StartUnlock, new ActionArgs { slot = _slot }, _ => Close()), UiTheme.FontM).Mar(0, 20, 0, 0));
             if (state == Rules.ChestStateKind.Locked || state == Rules.ChestStateKind.Unlocking)
             {
-                _payBtn = Ui.GreenButton("Ouvrir · " + Cost(now), Pay, UiTheme.FontM, IconKind.Gem);
+                _payBtn = Ui.GreenButton(Loc.T("chest.open_for", Cost(now)), Pay, UiTheme.FontM, IconKind.Gem);
                 _buttons.Add(_payBtn);
             }
             else Close();
@@ -168,7 +171,7 @@ namespace Gomies.UI
         {
             var s = App.Profile.chests[_slot];
             if (Rules.ChestState(s, now) == Rules.ChestStateKind.Ready) { Close(); return; }
-            if (_payBtn != null) Ui.SetButtonText(_payBtn, "Ouvrir · " + Cost(now));
+            if (_payBtn != null) Ui.SetButtonText(_payBtn, Loc.T("chest.open_for", Cost(now)));
         }
     }
 
@@ -193,17 +196,17 @@ namespace Gomies.UI
 
             if (loot != null)
             {
-                if (loot.gold > 0) _items.Add((IconKind.Coin, Color.white, "Or", "+" + Fmt.Num(loot.gold), null));
-                if (loot.gems > 0) _items.Add((IconKind.Gem, Color.white, "Gemmes", "+" + Fmt.Num(loot.gems), null));
+                if (loot.gold > 0) _items.Add((IconKind.Coin, Color.white, Loc.T("common.gold"), "+" + Fmt.Num(loot.gold), null));
+                if (loot.gems > 0) _items.Add((IconKind.Gem, Color.white, Loc.T("common.gems"), "+" + Fmt.Num(loot.gems), null));
                 foreach (var kv in loot.cards)
                 {
                     var def = Rules.CardById(kv.Key);
-                    if (def != null) _items.Add((UiTheme.CardIcon(def.Id), Color.white, def.Name, "×" + kv.Value, def));
+                    if (def != null) _items.Add((UiTheme.CardIcon(def.Id), Color.white, Names.Card(def), "×" + Fmt.Num(kv.Value), def));
                 }
             }
 
             _stage = new VisualElement().Col(Justify.Center, Align.Center).MinH(900);
-            _hint = Ui.Text("Touche pour ouvrir", UiTheme.FontM, UiTheme.TextDim).Mar(30, 0, 0, 0);
+            _hint = Ui.Text(Loc.T("reveal.tap_open"), UiTheme.FontM, UiTheme.TextDim).Mar(30, 0, 0, 0);
             Body.With(_stage, _hint);
             Root.Tap(Next, false);
             ShowChest();
@@ -212,7 +215,7 @@ namespace Gomies.UI
         void ShowChest()
         {
             _stage.Clear();
-            var name = Catalog.Chests.TryGetValue(_chest, out var def) ? def.Name : "Coffre";
+            var name = Names.Chest(_chest);
             var icon = new Icon(IconKind.Chest, 460, UiTheme.ChestColor(_chest));
             _stage.With(Ui.Text(name, UiTheme.FontXl).Mar(0, 0, 30, 0), icon);
             Tween.Pop(icon, 0.05f, 0.45f);
@@ -230,6 +233,7 @@ namespace Gomies.UI
         void ShowItem((IconKind icon, Color tint, string title, string qty, CardDef card) it)
         {
             _stage.Clear();
+            Accessibility.Haptic();
             var frame = CardFrame(it.icon, it.card, 380);
             var qty = Ui.Text(it.qty, UiTheme.FontTitle, UiTheme.Gold);
             _stage.With(Ui.Text(it.title, UiTheme.FontXl).Mar(0, 0, 24, 0), frame, qty.Mar(20, 0, 0, 0));
@@ -244,18 +248,18 @@ namespace Gomies.UI
                     bar.Set(st.count / (float)cost.cards, st.count + " / " + cost.cards);
                     _stage.Add(bar);
                     if (MetaQuery.CanUpgrade(App.Profile, it.card))
-                        _stage.Add(Ui.Text("Amélioration possible !", UiTheme.FontM, UiTheme.Green).Mar(16, 0, 0, 0));
+                        _stage.Add(Ui.Text(Loc.T("reveal.can_upgrade"), UiTheme.FontM, UiTheme.Green).Mar(16, 0, 0, 0));
                 }
             }
             Tween.Pop(frame, 0f, 0.4f);
             Tween.Pop(qty, 0.15f, 0.35f);
-            _hint.text = (_items.Count - _step - 1) > 0 ? "Encore " + (_items.Count - _step - 1) + " · touche pour continuer" : "Touche pour continuer";
+            _hint.text = (_items.Count - _step - 1) > 0 ? Loc.P("reveal.more", _items.Count - _step - 1) : Loc.T("reveal.tap_continue");
         }
 
         void ShowSummary()
         {
             _stage.Clear();
-            _stage.Add(Ui.Text("Contenu du coffre", UiTheme.FontXl).Mar(0, 0, 30, 0));
+            _stage.Add(Ui.Text(Loc.T("reveal.summary"), UiTheme.FontXl).Mar(0, 0, 30, 0));
             var grid = new VisualElement().Row(Justify.Center).Wrap();
             for (int i = 0; i < _items.Count; i++)
             {
@@ -266,7 +270,7 @@ namespace Gomies.UI
                 Tween.Pop(cell, i * 0.06f);
             }
             _stage.Add(grid);
-            _stage.Add(Ui.GoldButton("Super !", Close).Mar(40, 0, 0, 0));
+            _stage.Add(Ui.GoldButton(Loc.T("common.great"), Close).Mar(40, 0, 0, 0));
             _hint.text = "";
         }
 
@@ -285,7 +289,7 @@ namespace Gomies.UI
     {
         readonly CardDef _card;
 
-        public CardDetailPopup(MetaUI app, CardDef card) : base(app, card.Name, UiTheme.RarityColor(card.Rarity))
+        public CardDetailPopup(MetaUI app, CardDef card) : base(app, Names.Card(card), UiTheme.RarityColor(card.Rarity))
         {
             _card = card;
             Build(false);
@@ -302,42 +306,43 @@ namespace Gomies.UI
             var top = new VisualElement().Row(Justify.Center, Align.Center).Mar(0, 0, 26, 0);
             var frame = ChestReveal.CardFrame(UiTheme.CardIcon(_card.Id), _card, 300);
             var info = new VisualElement().Col(Justify.Center, Align.FlexStart).Mar(0, 0, 0, 36);
-            var lvl = Ui.Text("Niveau " + level, UiTheme.FontXl, null, true, TextAnchor.MiddleLeft);
+            var lvl = Ui.Text(Loc.T("common.level", level), UiTheme.FontXl, null, true, TextAnchor.MiddleLeft);
             info.With(lvl,
                 Ui.Text(UiTheme.RarityName(_card.Rarity), UiTheme.FontM, UiTheme.RarityColor(_card.Rarity), true, TextAnchor.MiddleLeft),
-                Ui.Text("Bonus en duel : +" + Mathf.RoundToInt((Rules.SpellMultiplier(level) - 1f) * 100f) + " %", UiTheme.FontS, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(10, 0, 0, 0));
+                Ui.Text(Loc.T("card.bonus", Loc.Pct(Mathf.RoundToInt((Rules.SpellMultiplier(level) - 1f) * 100f))), UiTheme.FontS, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(10, 0, 0, 0));
             top.With(frame, info);
             Body.Add(top);
-            Body.Add(Ui.Text(_card.Desc, UiTheme.FontM).Mar(0, 0, 24, 0));
+            Body.Add(Ui.Text(Names.CardDesc(_card), UiTheme.FontM).Mar(0, 0, 24, 0));
 
             // effet : valeur actuelle → suivante
-            string Val(int lv) => (_card.Base * Rules.SpellMultiplier(lv)).ToString(_card.Base < 20 ? "0.0" : "0") + (_card.Unit.Length > 0 ? " " + _card.Unit : "");
+            string Val(int lv) => Loc.Dec(_card.Base * Rules.SpellMultiplier(lv), _card.Base < 20 ? 1 : 0) + (_card.Unit.Length > 0 ? " " + _card.Unit : "");
             var stat = new VisualElement().Row(Justify.Center).Bg(UiTheme.PanelDark).Radius(28).Pad(18, 30).Mar(0, 0, 26, 0);
-            stat.Add(Ui.Text(_card.Stat + " : " + Val(level), UiTheme.FontM));
+            stat.Add(Ui.Text(Loc.T("card.stat_line", Names.CardStat(_card), Val(level)), UiTheme.FontM));
             if (cost != null) stat.Add(Ui.Text("  ›  " + Val(level + 1), UiTheme.FontM, UiTheme.Green));
             Body.Add(stat);
 
             if (cost == null)
             {
-                Body.Add(Ui.Text("Niveau maximum atteint !", UiTheme.FontL, UiTheme.Gold));
+                Body.Add(Ui.Text(Loc.T("card.max_level"), UiTheme.FontL, UiTheme.Gold));
             }
             else
             {
                 int have = st?.count ?? 0;
                 var bar = new Bar(56, UiTheme.GreenTop, UiTheme.GreenBottom, UiTheme.FontM).WPct(90).Mar(0, 0, 30, 0);
-                bar.Set(have / (float)cost.cards, have + " / " + cost.cards + " cartes");
+                bar.Set(have / (float)cost.cards, Loc.P("card.progress", cost.cards, have));
                 if (have < cost.cards) bar.SetColors(UiTheme.BlueTop, UiTheme.BlueBottom);
                 Body.Add(bar);
 
                 bool can = MetaQuery.CanUpgrade(p, _card);
-                var btn = Ui.GoldButton("Améliorer · " + Fmt.Num(cost.gold), Upgrade, UiTheme.FontL);
+                var btn = Ui.GoldButton(Loc.T("card.upgrade", cost.gold), Upgrade, UiTheme.FontL);
                 btn.Add(new Icon(IconKind.Coin, 64).Mar(0, 0, 0, 12));
                 if (!can) btn.style.opacity = 0.55f;
                 Body.Add(btn);
-                Body.Add(Ui.Text("+" + cost.xp + " XP de compte", UiTheme.FontS, UiTheme.TextDim).Mar(16, 0, 0, 0));
+                Body.Add(Ui.Text(Loc.T("card.account_xp", cost.xp), UiTheme.FontS, UiTheme.TextDim).Mar(16, 0, 0, 0));
             }
             if (celebrate)
             {
+                Accessibility.Haptic();
                 Tween.Pop(frame, 0f, 0.45f);
                 Tween.Pop(lvl, 0.1f, 0.4f);
             }
@@ -349,8 +354,8 @@ namespace Gomies.UI
             var st = p.Card(_card.Id);
             var cost = Rules.UpgradeCostFor(_card, st?.level ?? 1);
             if (cost == null) return;
-            if ((st?.count ?? 0) < cost.cards) { App.Toast("Il te manque " + (cost.cards - (st?.count ?? 0)) + " cartes : ouvre des coffres !", true); return; }
-            if (p.gold < cost.gold) { App.Toast("Pas assez d'or", true); return; }
+            if ((st?.count ?? 0) < cost.cards) { App.Toast(Loc.P("card.missing", cost.cards - (st?.count ?? 0)), true); return; }
+            if (p.gold < cost.gold) { App.Toast(Loc.Error("Pas assez d’or"), true); return; }
             App.Act(MetaActions.UpgradeCard, new ActionArgs { cardId = _card.Id }, _ => Build(true));
         }
     }

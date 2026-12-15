@@ -1,5 +1,6 @@
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -36,51 +37,51 @@ namespace Gomies.UI
                 .BgGrad(new Color(0.20f, 0.16f, 0.42f, 0.97f), new Color(0.14f, 0.10f, 0.30f, 0.98f));
 
             // ---- titre
-            var title = Ui.Text(win ? "VICTOIRE !" : "DÉFAITE", UiTheme.FontTitle * 1.25f, win ? UiTheme.Gold : UiTheme.Pink);
-            string reason = _result.reason == "GOMYSSAH" ? (win ? "Tu as créé le GOMYSSAH !" : "L'IA a créé le GOMYSSAH")
-                : _result.reason == "forfeit" ? "Abandon" : "Fin du temps";
+            var title = Ui.Text(Loc.T(win ? "end.win" : "end.loss"), UiTheme.FontTitle * 1.25f, win ? UiTheme.Gold : UiTheme.Pink);
+            string reason = _result.reason == "GOMYSSAH" ? Loc.T(win ? "end.reason_top_you" : "end.reason_top_ai", Names.Tier(Tiers.FinalTier))
+                : Loc.T(_result.reason == "forfeit" ? "end.reason_forfeit" : "end.reason_time");
             _title = new VisualElement().Col(Justify.Center, Align.Center).Mar(0, 0, 40, 0)
                 .With(title, Ui.Text(reason, UiTheme.FontM, UiTheme.TextDim).Mar(10, 0, 0, 0));
 
             // ---- statistiques du duel
             _stats = new VisualElement().Row(Justify.Center).Wrap().Mar(0, 0, 30, 0);
             _stats.With(
-                Stat(_result.scoreYou + " – " + _result.scoreAi, "Score final"),
-                Stat(Fmt.Num(s.fusions), "Fusions"),
-                Stat(Fmt.Num(s.perfects), "Chutes parfaites"),
-                Stat(Fmt.Num(s.kills), "Éliminations"),
-                Stat(Fmt.Num(Mathf.RoundToInt(s.dmg)), "Dégâts infligés"),
-                Stat(s.best >= 0 ? Tiers.Get(s.best).Name : "—", "Meilleur palier"));
+                Stat(Fmt.Num(_result.scoreYou) + " – " + Fmt.Num(_result.scoreAi), Loc.T("stat.final_score")),
+                Stat(Fmt.Num(s.fusions), Loc.T("stat.fusions")),
+                Stat(Fmt.Num(s.perfects), Loc.T("stat.perfects")),
+                Stat(Fmt.Num(s.kills), Loc.T("stat.kills")),
+                Stat(Fmt.Num(Mathf.RoundToInt(s.dmg)), Loc.T("stat.damage")),
+                Stat(s.best >= 0 ? Names.Tier(s.best) : "—", Loc.T("stat.best_tier")));
 
             // ---- récompenses
             _rewards = new VisualElement().Row(Justify.Center).Wrap().Mar(0, 0, 30, 0);
-            _rewards.Add(Reward(IconKind.Trophy, r.trophies, "Trophées", true));
-            _rewards.Add(Reward(IconKind.Coin, r.gold, "Or"));
-            _rewards.Add(Reward(IconKind.Star, r.xp, "XP"));
-            if (r.gems > 0) _rewards.Add(Reward(IconKind.Gem, r.gems, "Record !"));
+            _rewards.Add(Reward(IconKind.Trophy, r.trophies, Loc.T("stat.trophies"), true));
+            _rewards.Add(Reward(IconKind.Coin, r.gold, Loc.T("common.gold")));
+            _rewards.Add(Reward(IconKind.Star, r.xp, Loc.T("common.xp")));
+            if (r.gems > 0) _rewards.Add(Reward(IconKind.Gem, r.gems, Loc.T("end.record")));
             if (!string.IsNullOrEmpty(r.chest))
             {
                 var box = RewardBox().With(new Icon(IconKind.Chest, 110, UiTheme.ChestColor(r.chest)),
-                    Ui.Text("1", UiTheme.FontL), Ui.Text(Catalog.Chests[r.chest].Name.ToUpperInvariant(), UiTheme.FontXs, UiTheme.TextDim, false));
+                    Ui.Text("1", UiTheme.FontL), Ui.Text(Names.Chest(r.chest).ToUpperInvariant(), UiTheme.FontXs, UiTheme.TextDim, false));
                 box.style.width = 330;
                 _rewards.Add(box);
             }
             else if (win)
-                _rewards.Add(RewardBox().With(new Icon(IconKind.Lock, 90), Ui.Text("Emplacements pleins", UiTheme.FontXs, UiTheme.Pink)));
+                _rewards.Add(RewardBox().With(new Icon(IconKind.Lock, 90), Ui.Text(Loc.T("end.slots_full"), UiTheme.FontXs, UiTheme.Pink)));
 
             // ---- niveau de compte
             var p = app.Profile;
             var lvlRow = new VisualElement().Row().WPct(92).Mar(0, 0, 40, 0);
-            _lvl = Ui.Text("Niv. " + (p?.level ?? 1), UiTheme.FontM, null, false).W(150);
+            _lvl = Ui.Text(Loc.T("common.level_short", p?.level ?? 1), UiTheme.FontM, null, false).W(150);
             _xpBar = new Bar(40, UiTheme.GreenTop, UiTheme.GreenBottom).Grow();
             _xpText = Ui.Text("", UiTheme.FontM, null, false).W(200);
             lvlRow.With(_lvl, _xpBar, _xpText);
 
             // ---- boutons
             _buttons = new VisualElement().Row(Justify.Center);
-            var again = Ui.GoldButton("REJOUER", app.StartMatch, UiTheme.FontXl).Mar(0, 30, 0, 0);
+            var again = Ui.GoldButton(Loc.T("end.again"), app.StartMatch, UiTheme.FontXl).Mar(0, 30, 0, 0);
             again.style.paddingLeft = 90; again.style.paddingRight = 90;
-            _buttons.With(again, Ui.GreyButton("MENU", app.BackToMenu, UiTheme.FontXl));
+            _buttons.With(again, Ui.GreyButton(Loc.T("end.menu"), app.BackToMenu, UiTheme.FontXl));
 
             Root.With(_title, _stats, _rewards, lvlRow, _buttons);
         }
@@ -106,6 +107,7 @@ namespace Gomies.UI
         /// <summary>Enchaînement des animations (titre, stats, récompenses comptées, XP), puis événements.</summary>
         public void Play()
         {
+            Accessibility.Haptic();
             Tween.Pop(_title, 0f, 0.5f);
             int i = 0;
             foreach (var c in _stats.Children()) Tween.Pop(c, 0.25f + 0.06f * i++, 0.3f);
@@ -135,7 +137,7 @@ namespace Gomies.UI
                 float from = leveled ? 0f : Mathf.Max(0, p.xp - xp) / (float)need;
                 _xpBar.Set(from);
                 _xpBar.AnimateTo(to, 0.8f, 1.1f);
-                _xpText.text = p.xp + "/" + need;
+                _xpText.text = Fmt.Num(p.xp) + "/" + Fmt.Num(need);
             }
 
             Root.schedule.Execute(() =>

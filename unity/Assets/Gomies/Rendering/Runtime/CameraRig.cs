@@ -64,7 +64,7 @@ namespace Gomies.Rendering
         /// <summary>Le prochain cadrage sera immédiat (nouvelle partie, téléportation).</summary>
         public void Snap() => _snap = true;
 
-        public void AddShake(float amount) => _shake = Mathf.Min(_shake + amount, 2.4f);
+        public void AddShake(float amount) => _shake = Mathf.Min(_shake + amount * Accessibility.ShakeScale, 2.4f);
 
         void LateUpdate()
         {

@@ -1,4 +1,5 @@
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -113,7 +114,7 @@ namespace Gomies.UI
         readonly Label[] _labels = new Label[5];
         readonly Label[] _badges = new Label[5];
 
-        static readonly string[] Names = { "Boutique", "Collection", "Combat", "Quêtes", "Profil" };
+        static readonly string[] Keys = { "nav.shop", "nav.collection", "nav.home", "nav.quests", "nav.profile" };
         static readonly IconKind[] Icons = { IconKind.Shop, IconKind.Cards, IconKind.Swords, IconKind.Quest, IconKind.Person };
 
         public NavBar(MetaUI app)
@@ -124,7 +125,7 @@ namespace Gomies.UI
                 int index = i;
                 var tab = new VisualElement().Grow().Col(Justify.Center, Align.Center).H(UiTheme.NavHeight - 20).Radius(36).Mar(0, 6);
                 _icons[i] = new Icon(Icons[i], 92);
-                _labels[i] = Ui.Text(Names[i], UiTheme.FontXs, UiTheme.TextDim);
+                _labels[i] = Ui.Text(Loc.T(Keys[i]), UiTheme.FontXs, UiTheme.TextDim);
                 var iconWrap = new VisualElement().With(_icons[i]);
                 _badges[i] = Ui.Badge(iconWrap, 48);
                 tab.With(iconWrap, _labels[i]);
@@ -144,7 +145,7 @@ namespace Gomies.UI
                 _tabs[i].style.flexGrow = on ? 1.35f : 1f;
                 _icons[i].style.width = _icons[i].style.height = on ? 112 : 92;
                 _labels[i].style.color = on ? UiTheme.Text : UiTheme.TextDim;
-                _labels[i].style.fontSize = on ? UiTheme.FontS : UiTheme.FontXs;
+                _labels[i].style.fontSize = (on ? UiTheme.FontS : UiTheme.FontXs) * UiTheme.TextScale;
             }
         }
 

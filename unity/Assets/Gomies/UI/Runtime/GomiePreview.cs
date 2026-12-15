@@ -155,8 +155,9 @@ namespace Gomies.UI
         public void Poke()
         {
             _wobble = 1f;
-            _jump = 1f;
-            _spin = 1f;
+            bool reduced = Accessibility.ReduceMotion; // réglage : pas de saut ni de pirouette
+            _jump = reduced ? 0f : 1f;
+            _spin = reduced ? 0f : 1f;
         }
 
         void Update()
@@ -169,7 +170,7 @@ namespace Gomies.UI
             _spin = Mathf.MoveTowards(_spin, 0f, dt * 1.4f);
 
             // balancement au repos + pirouette au toucher
-            float yaw = Mathf.Sin(_t * 0.7f) * 28f + (1f - Mathf.SmoothStep(0f, 1f, 1f - _spin)) * 360f;
+            float yaw = Mathf.Sin(_t * 0.7f) * (Accessibility.ReduceMotion ? 8f : 28f) + (1f - Mathf.SmoothStep(0f, 1f, 1f - _spin)) * 360f;
             _pivot.localRotation = Quaternion.Euler(0f, yaw, 0f);
             float hop = Mathf.Sin(_jump * Mathf.PI) * 0.6f;
             float breathe = Mathf.Sin(_t * 2.2f) * 0.03f;

@@ -6,7 +6,9 @@
     "Gomies.Core",
     "Gomies.Meta.Data",
     "Gomies.Meta",
-    "Gomies.Rendering"
+    "Gomies.Rendering",
+    "Gomies.Options.Data",
+    "Gomies.Options"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

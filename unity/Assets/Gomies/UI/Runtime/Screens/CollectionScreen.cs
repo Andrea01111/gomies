@@ -1,5 +1,6 @@
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -17,19 +18,19 @@ namespace Gomies.UI
         {
             _scroll = Ui.Scroll();
             Root.Add(_scroll);
-            _scroll.Add(Ui.Title("Ton deck de sorts").Mar(10, 0, 8, 10));
-            _scroll.Add(Ui.Text("Chaque niveau = +" + Mathf.RoundToInt(Catalog.LevelBonus * 100) + " % de puissance en duel. Améliore avec des cartes + de l'or.",
+            _scroll.Add(Ui.Title(Loc.T("collection.deck")).Mar(10, 0, 8, 10));
+            _scroll.Add(Ui.Text(Loc.T("collection.deck_info", Loc.Pct(Mathf.RoundToInt(Catalog.LevelBonus * 100))),
                 UiTheme.FontS, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(0, 0, 26, 10));
             _cards = new VisualElement().Row(Justify.SpaceBetween, Align.Stretch).Mar(0, 0, 40, 0);
             _scroll.Add(_cards);
 
-            _scroll.Add(Ui.Title("Apparence").Mar(10, 0, 10, 10));
+            _scroll.Add(Ui.Title(Loc.T("collection.look")).Mar(10, 0, 10, 10));
             _stage = new VisualElement().H(560).Mar(0, 0, 10, 0).Tap(() => app.Preview?.Poke(), false);
             _scroll.Add(_stage);
-            _scroll.Add(Ui.Text("Couleurs", UiTheme.FontM, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(10, 0, 14, 10));
+            _scroll.Add(Ui.Text(Loc.T("collection.colors"), UiTheme.FontM, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(10, 0, 14, 10));
             _colors = new VisualElement().Row().Wrap();
             _scroll.Add(_colors);
-            _scroll.Add(Ui.Text("Accessoires", UiTheme.FontM, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(30, 0, 14, 10));
+            _scroll.Add(Ui.Text(Loc.T("collection.accessories"), UiTheme.FontM, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(30, 0, 14, 10));
             _accs = new VisualElement().Row().Wrap();
             _scroll.Add(_accs);
         }
@@ -56,17 +57,17 @@ namespace Gomies.UI
                 .Tap(() => app.ShowPopup(new CardDetailPopup(app, card)));
             tile.style.minHeight = 330;
             tile.Add(new Icon(UiTheme.CardIcon(card.Id), 130));
-            tile.Add(Ui.Text("Niv. " + level, UiTheme.FontS).Bg(new Color(0.15f, 0.15f, 0.3f, 0.8f)).Radius(26).Pad(2, 18).Mar(6, 0, 8, 0));
+            tile.Add(Ui.Text(Loc.T("common.level_short", level), UiTheme.FontS).Bg(new Color(0.15f, 0.15f, 0.3f, 0.8f)).Radius(26).Pad(2, 18).Mar(6, 0, 8, 0));
             var bar = new Bar(38, UiTheme.GreenTop, UiTheme.GreenBottom, UiTheme.FontXs).WPct(92).Mar(0, 0, 8, 0);
             if (cost != null)
             {
                 int have = st?.count ?? 0;
-                bar.Set(have / (float)cost.cards, have + "/" + cost.cards);
+                bar.Set(have / (float)cost.cards, Fmt.Num(have) + "/" + Fmt.Num(cost.cards));
                 if (have < cost.cards) bar.SetColors(UiTheme.BlueTop, UiTheme.BlueBottom);
             }
-            else bar.Set(1f, "MAX");
+            else bar.Set(1f, Loc.T("common.max"));
             tile.Add(bar);
-            tile.Add(Ui.Text(card.Name, UiTheme.FontS));
+            tile.Add(Ui.Text(Names.Card(card), UiTheme.FontS));
 
             if (MetaQuery.CanUpgrade(p, card))
             {
@@ -100,10 +101,10 @@ namespace Gomies.UI
             }
             else tile.Add(new Icon(UiTheme.AccessoryIcon(s), 110).Mar(0, 0, 12, 0));
 
-            tile.Add(Ui.Text(s.Name, UiTheme.FontS).Mar(0, 0, 8, 0));
-            if (equipped) tile.Add(Ui.Text("Équipé", UiTheme.FontS, UiTheme.Gold));
-            else if (owned) tile.Add(Ui.Text("Équiper", UiTheme.FontS, UiTheme.Green));
-            else if (s.Unlock != null) tile.Add(new VisualElement().Row(Justify.Center).With(new Icon(IconKind.Lock, 40).Mar(0, 8, 0, 0), Ui.Text(s.Unlock, UiTheme.FontXs, UiTheme.TextDim)));
+            tile.Add(Ui.Text(Names.Skin(s), UiTheme.FontS).Mar(0, 0, 8, 0));
+            if (equipped) tile.Add(Ui.Text(Loc.T("skin.equipped"), UiTheme.FontS, UiTheme.Gold));
+            else if (owned) tile.Add(Ui.Text(Loc.T("skin.equip"), UiTheme.FontS, UiTheme.Green));
+            else if (s.Unlock != null) tile.Add(new VisualElement().Row(Justify.Center).With(new Icon(IconKind.Lock, 40).Mar(0, 8, 0, 0), Ui.Text(Names.SkinUnlock(s), UiTheme.FontXs, UiTheme.TextDim)));
             else tile.Add(Ui.Price(Fmt.Num(s.Price), UiTheme.CurrencyIcon(s.Currency), UiTheme.FontS));
 
             tile.Tap(() => OnTap(app, s));
@@ -119,12 +120,13 @@ namespace Gomies.UI
                 app.Preview?.Poke();
                 return;
             }
-            if (s.Unlock != null) { app.Toast("Se débloque en " + s.Unlock, true); return; }
-            app.ShowPopup(Popups.Confirm(app, s.Name, "Acheter cette apparence pour " + Fmt.Num(s.Price) + " " + (s.Currency == Currency.Gems ? "gemmes" : "or") + " ?",
+            if (s.Unlock != null) { app.Toast(Loc.T("skin.unlocks_in", Names.SkinUnlock(s)), true); return; }
+            app.ShowPopup(Popups.Confirm(app, Names.Skin(s), Loc.T(s.Currency == Currency.Gems ? "skin.buy_gems" : "skin.buy_gold", s.Price),
                 Fmt.Num(s.Price), UiTheme.CurrencyIcon(s.Currency),
                 () => app.Act(MetaActions.BuySkin, new ActionArgs { skinId = s.Id }, _ =>
                 {
-                    app.Toast(s.Name + " débloqué !");
+                    app.Toast(Loc.T("skin.unlocked", Names.Skin(s)));
+                    Accessibility.Haptic();
                     app.Act(MetaActions.EquipSkin, new ActionArgs { skinId = s.Id });
                 })));
         }
