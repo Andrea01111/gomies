@@ -1,0 +1,17 @@
+{
+  "name": "Gomies.Spells.Core",
+  "rootNamespace": "Gomies.Spells",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Meta.Data"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}
