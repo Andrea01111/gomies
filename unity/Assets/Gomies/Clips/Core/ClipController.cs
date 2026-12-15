@@ -23,6 +23,11 @@ namespace Gomies.Clips
         readonly Func<IReferralService> _referral;
         bool _exporting;
         bool? _win;
+        int _scoreYou, _scoreAi, _worstDeficit;
+        bool _comebackMarked;
+
+        /// <summary>Retard (en points) à rattraper pour qu'une prise d'avantage compte comme remontada.</summary>
+        public const int ComebackDeficit = 12;
 
         public ClipRecorderCore Core { get; }
         public string OutputDir { get; set; }
@@ -55,6 +60,8 @@ namespace Gomies.Clips
             StopCapture();
             Core.Begin(_clock());
             _win = null;
+            _scoreYou = _scoreAi = _worstDeficit = 0;
+            _comebackMarked = false;
             var s = Core.Settings;
             CaptureActive = _capture != null && _capture.IsSupported && _capture.Begin(s.width, s.height, s.fps, OnFrame);
         }
@@ -97,6 +104,19 @@ namespace Gomies.Clips
         public void OnGomieDied(Owner owner, int tier)
         {
             if (owner == Owner.Ai) Mark(HighlightKind.Kill, tier);
+        }
+
+        /// <summary>Score : repère la remontada (le joueur mène après avoir été mené de ComebackDeficit points).</summary>
+        public void OnScoreAdded(Owner owner, int points)
+        {
+            if (!Core.IsRecording) return;
+            if (owner == Owner.You) _scoreYou += points; else _scoreAi += points;
+            _worstDeficit = Math.Max(_worstDeficit, _scoreAi - _scoreYou);
+            if (!_comebackMarked && _worstDeficit >= ComebackDeficit && _scoreYou > _scoreAi)
+            {
+                _comebackMarked = true;
+                Mark(HighlightKind.Comeback);
+            }
         }
 
         // ------------------------------------------------------------------ export

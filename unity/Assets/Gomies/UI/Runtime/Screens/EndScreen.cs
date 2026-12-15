@@ -15,7 +15,7 @@ namespace Gomies.UI
         readonly MetaUI _app;
         readonly MatchResult _result;
         readonly RuleResult _report;
-        readonly VisualElement _title, _stats, _rewards, _buttons;
+        readonly VisualElement _title, _stats, _rewards, _buttons, _share;
         readonly Bar _xpBar;
         readonly Label _lvl, _xpText;
         bool _eventsShown;
@@ -82,7 +82,17 @@ namespace Gomies.UI
             again.style.paddingLeft = 90; again.style.paddingRight = 90;
             _buttons.With(again, Ui.GreyButton("MENU", app.BackToMenu, UiTheme.FontXl));
 
-            Root.With(_title, _stats, _rewards, lvlRow, _buttons);
+            // ---- partage du clip des meilleurs moments (module Clips, via Core)
+            if (ShareUi.ClipAvailable)
+            {
+                VisualElement share = null;
+                share = Ui.BlueButton("PARTAGER LE CLIP", () => ShareUi.ShareClip(app, share), UiTheme.FontL, IconKind.Share);
+                _share = new VisualElement().Row(Justify.Center).Mar(0, 0, 30, 0).With(share);
+            }
+
+            Root.With(_title, _stats, _rewards, lvlRow);
+            if (_share != null) Root.Add(_share);
+            Root.Add(_buttons);
         }
 
         static VisualElement Stat(string value, string label)
@@ -122,6 +132,7 @@ namespace Gomies.UI
                 }
             }
             Tween.FadeIn(_buttons, 0.3f, 1.3f);
+            if (_share != null) Tween.FadeIn(_share, 0.3f, 1.5f);
 
             // XP : de l'ancienne valeur à la nouvelle (repart de 0 après un passage de niveau)
             var p = _app.Profile;

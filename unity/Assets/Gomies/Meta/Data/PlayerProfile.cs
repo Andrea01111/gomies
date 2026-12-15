@@ -107,7 +107,7 @@ namespace Gomies.Meta
         public List<HistoryEntry> history = new List<HistoryEntry>();
         /// <summary>Quêtes du jour (Quests.cs). Champ ajouté sans changer de schéma : absent = tirées au chargement.</summary>
         public QuestState quests = new QuestState();
-        /// <summary>Parrainage (Referral.cs). Champ ajouté sans changer de schéma : absent = état vide.</summary>
+        /// <summary>Parrainage (Referrals.cs). Champ ajouté sans changer de schéma : absent = état vide.</summary>
         public ReferralState referral = new ReferralState();
 
         public CardState Card(string cardId)

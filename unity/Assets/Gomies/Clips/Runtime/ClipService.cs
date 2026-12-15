@@ -100,6 +100,7 @@ namespace Gomies.Clips
             GameEvents.PhaseChanged += OnPhase;
             GameEvents.GomieMerged += OnMerged;
             GameEvents.GomieDied += OnDied;
+            GameEvents.ScoreAdded += OnScore;
             GameEvents.MatchEnded += OnMatchEnded;
         }
 
@@ -108,6 +109,7 @@ namespace Gomies.Clips
             GameEvents.PhaseChanged -= OnPhase;
             GameEvents.GomieMerged -= OnMerged;
             GameEvents.GomieDied -= OnDied;
+            GameEvents.ScoreAdded -= OnScore;
             GameEvents.MatchEnded -= OnMatchEnded;
         }
 
@@ -144,6 +146,7 @@ namespace Gomies.Clips
 
         void OnMerged(Owner owner, int tier, Vector3 _) => Controller.OnGomieMerged(owner, tier);
         void OnDied(Owner owner, int tier, Vector3 _) => Controller.OnGomieDied(owner, tier);
+        void OnScore(Owner owner, int points, Vector3 _) => Controller.OnScoreAdded(owner, points);
 
         void OnMatchEnded(MatchResult result)
         {

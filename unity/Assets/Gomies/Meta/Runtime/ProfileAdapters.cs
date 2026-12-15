@@ -79,9 +79,9 @@ namespace Gomies.Meta
                 case MetaActions.BuyOffer:    res = Rules.BuyOffer(p, a.offerId, now, rng); break;
                 case MetaActions.Rename:      res = Rules.Rename(p, a.name, now); break;
                 case MetaActions.ClaimQuest:  res = Quests.Claim(Quests.Refresh(p, now, rng), a.questId, now); break;
-                case MetaActions.RedeemReferral:    res = Referral.Redeem(p, a.referralCode, now, rng); break;
-                case MetaActions.ClaimReferral:     res = Referral.Claim(p, a.referralConfirmed, now, rng); break;
-                case MetaActions.ReferralQualified: res = Referral.MarkQualified(p, now); break;
+                case MetaActions.RedeemReferral:    res = Referrals.Redeem(p, a.referralCode, now, rng); break;
+                case MetaActions.ClaimReferral:     res = Referrals.Claim(p, a.referralConfirmed, now, rng); break;
+                case MetaActions.ReferralQualified: res = Referrals.MarkQualified(p, now); break;
                 default: throw new ArgumentException("Action inconnue : " + action);
             }
             if (!res.Ok) return res;

@@ -1,4 +1,4 @@
-// PARRAINAGE : chaque compte a un code (dérivé de son id, avec une clé de contrôle).
+// PARRAINAGE (Referrals) : chaque compte a un code (dérivé de son id, avec une clé de contrôle).
 // Le filleul saisit le code d'un parrain dans les 7 jours suivant la création de son compte :
 // cadeau de bienvenue immédiat. Le parrain est récompensé quand le filleul atteint le niveau 3
 // (« ami confirmé », pour décourager les faux comptes) : gemmes + or par ami, coffres aux paliers.
@@ -21,7 +21,7 @@ namespace Gomies.Meta
         public bool qualifiedReported;
         /// <summary>Parrain : amis confirmés déjà récompensés.</summary>
         public int rewardedInvites;
-        /// <summary>Parrain : paliers déjà réclamés (dans l'ordre de Referral.Milestones).</summary>
+        /// <summary>Parrain : paliers déjà réclamés (dans l'ordre de Referrals.Milestones).</summary>
         public int milestonesClaimed;
 
         public ReferralState Clone() => (ReferralState)MemberwiseClone();
@@ -34,7 +34,7 @@ namespace Gomies.Meta
         public int Gems;
     }
 
-    public static class Referral
+    public static class Referrals
     {
         /// <summary>32 symboles sans 0/O ni 1/I (lisibles à voix haute, sur un clip, sur une capture).</summary>
         public const string Alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -127,14 +127,22 @@ namespace Gomies.Meta
             string.IsNullOrEmpty(State(p).referredBy) && now <= RedeemDeadline(p);
 
         /// <summary>Le filleul saisit un code (déjà reconnu par le backend) : cadeau de bienvenue.</summary>
-        public static RuleResult Redeem(PlayerProfile profile, string input, long now, Func<double> rng)
+        /// <summary>Vérifications locales d'une saisie (avant d'interroger le backend). null = acceptable.</summary>
+        public static string CheckRedeem(PlayerProfile profile, string input, long now)
         {
             string err = Validate(input);
+            if (err != null) return err;
+            if (Normalize(input) == CodeFor(profile.id)) return "C'est ton propre code !";
+            if (!string.IsNullOrEmpty(State(profile).referredBy)) return "Tu as déjà un parrain";
+            if (now > RedeemDeadline(profile)) return "Le code se saisit dans les 7 jours après l'inscription";
+            return null;
+        }
+
+        public static RuleResult Redeem(PlayerProfile profile, string input, long now, Func<double> rng)
+        {
+            string err = CheckRedeem(profile, input, now);
             if (err != null) return RuleResult.Fail(profile, err);
             string code = Normalize(input);
-            if (code == CodeFor(profile.id)) return RuleResult.Fail(profile, "C'est ton propre code !");
-            if (!string.IsNullOrEmpty(State(profile).referredBy)) return RuleResult.Fail(profile, "Tu as déjà un parrain");
-            if (now > RedeemDeadline(profile)) return RuleResult.Fail(profile, "Le code se saisit dans les 7 jours après l'inscription");
 
             var p = profile.Clone();
             p.referral = State(profile).Clone();

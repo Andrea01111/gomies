@@ -38,7 +38,8 @@ namespace Gomies.UI
             _stats = new VisualElement().Row().Wrap();
             _scroll.Add(_stats);
 
-            _scroll.Add(Ui.BlueButton("Chemin des ligues", () => app.OpenPage(new LeaguesPage(app)), UiTheme.FontL, IconKind.Trophy).Mar(30, 0, 30, 0));
+            _scroll.Add(Ui.BlueButton("Chemin des ligues", () => app.OpenPage(new LeaguesPage(app)), UiTheme.FontL, IconKind.Trophy).Mar(30, 0, 20, 0));
+            _scroll.Add(Ui.GreenButton("Parrainage : invite tes amis", () => app.ShowPopup(new ReferralPopup(app)), UiTheme.FontL, IconKind.Gift).Mar(0, 0, 30, 0));
 
             _scroll.Add(Ui.Title("Derniers duels").Mar(10, 0, 16, 10));
             _history = new VisualElement().Col();

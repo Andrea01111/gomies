@@ -229,6 +229,15 @@ namespace Gomies.Match
             UiKit.Row(row, 30f);
             UiKit.Button(row, "REJOUER", Palette.Gold, () => _d.Rematch(), 46);
             UiKit.Button(row, "MENU", Palette.You, () => _d.QuitToMenu(), 46);
+            UiKit.Button(row, "PARTAGER", Palette.Mint, ShareClip, 46);
+        }
+
+        /// <summary>Clip des meilleurs moments (module Clips, via le contrat Core IClipRecorder).</summary>
+        async void ShareClip()
+        {
+            if (!Services.TryGet<IClipRecorder>(out var clips) || !clips.HasClip) return;
+            try { await clips.ShareBest(); }
+            catch (System.Exception e) { Debug.LogException(e); }
         }
 
         // ============================================================
