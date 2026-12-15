@@ -37,11 +37,12 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
 | `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
 | `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
-
 | `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
+| `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
-Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`).
+Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`).
+Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
 et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
 
