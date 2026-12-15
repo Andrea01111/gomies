@@ -242,10 +242,13 @@ namespace Gomies.Match
             bool searching = _d.Searching || (_opponentCard.transform.parent.gameObject.activeSelf && f.State == FlowState.Countdown && _searchT < 1.4f);
             Show(_search, searching);
             if (f.State == FlowState.Idle && !_d.Searching) _opponentCard.transform.parent.gameObject.SetActive(false);
-            Show(_home, f.State == FlowState.Idle && !_d.Searching);
+            // avec l'interface méta (Gomies.UI), l'accueil et la fin sont les siens
+            bool menuHost = Services.TryGet<IMenuHost>(out _);
+            Show(_home, f.State == FlowState.Idle && !_d.Searching && !menuHost);
             Show(_hud, inMatch && !searching);
             Show(_pause, inMatch && f.Paused);
             bool ended = f.State == FlowState.Ended;
+            if (menuHost) ended = false;
             if (ended && !_end.gameObject.activeSelf) FillEnd(_d.LastRewards, _d.LastRewards == null);
             Show(_end, ended);
 

@@ -229,21 +229,12 @@ et l'écran de fin. Portrait 1080 × 1920, mise à l'échelle par la largeur, zo
   et émet un `MatchResult` simulé : toute la boucle (trophées, or, XP, coffre, quêtes, écran de fin) est testable dès maintenant.
 - Pendant la partie (`PhaseChanged` Deck/Fall/Arena) l'interface se cache ; l'écran de fin s'ouvre sur `MetaStore.MatchReported`.
 
-### Raccord avec le module Match (PR #13)
+### Raccord avec le module Match
 
-`Gomies.UI` ne référence pas `Gomies.Match`. Une fois les deux mergés, ajouter dans `Match/Runtime` un adaptateur
-(et désactiver l'accueil et l'écran de fin de `MatchUi`, en gardant sa recherche d'adversaire, son HUD et sa pause) :
-
-```csharp
-public sealed class MatchLauncher : IMatchLauncher
-{
-    public void StartMatch() => MatchDirector.Instance.PlayRanked();
-    public void QuitToMenu() => MatchDirector.Instance.QuitToMenu();
-}
-// au démarrage du directeur : Services.Register<IMatchLauncher>(new MatchLauncher());
-```
-Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT (menu déroulant) en étendant `IMatchLauncher`.
-`Quests.TrackMatch` devra ignorer `MatchResult.mode` = entraînement (le champ arrive avec #13).
+`Gomies.UI` ne référence pas `Gomies.Match` : COMBAT / REJOUER / MENU passent par `IMatchLauncher` (`Match/Runtime/MatchLauncher.cs`),
+et `MetaUI` s'enregistre comme `IMenuHost` : l'accueil et l'écran de fin sont ceux de l'interface méta, la recherche d'adversaire,
+le HUD et la pause restent ceux de `MatchUi`. Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT en étendant `IMatchLauncher`.
+L'entraînement ne fait progresser ni récompenses ni quêtes.
 
 ### Valider l'interface dans l'éditeur
 
@@ -261,3 +252,20 @@ Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT (menu dér
 3. Console sans erreur. Si l'aperçu 3D apparaît sur fond noir : vérifier que la caméra `PreviewCamera` a bien HDR désactivé
    (le fond doit rester transparent) ; s'il est vide : `ModelLibrary` non actif (étape 5 du Setup).
 4. Test Runner > EditMode : `Gomies.Meta.Tests` (dont `QuestsTests`) au vert.
+
+## Partie complète (intégration des modules)
+
+Modules reliés seulement par `Gomies.Core` : la chute et l'arène s'inscrivent comme `IMatchParticipant` (adaptateurs ajoutés tout seuls),
+`SpellBridge` donne l'énergie aux IA de chute et d'arène, l'interface méta lance les parties via `IMatchLauncher`.
+Retours « fins » émis par le gameplay : chute → `Impact` (rebonds, chocs) et `Wind` (vitesse de chute du joueur) ;
+arène → `ProjectileFired/Hit`, `Impact` (murs, barrières, chute sur un adverse), `Splat` (flaques, parasites) ; sorts → `SpellCast` ; match → `Countdown` ; interface → `Ui`.
+
+### Valider dans l'éditeur
+
+1. **Gomies > Setup > Tout configurer + interface**, puis ouvrir `Main.unity` et **Gomies > Match > Installer la partie complète**. Enregistrer la scène.
+2. Play : accueil de l'interface méta → COMBAT → écran de recherche (MatchUi) → « 3, 2, 1, GO » → plateau, chute, arène pour de vrai (plus de partie simulée).
+3. Pendant la chute : son de vent qui monte avec la vitesse, « boing » sur les coraux ; l'IA met son bouclier seulement si elle a l'énergie (jauge rose qui baisse).
+4. Dans l'arène : tirs (pew), impacts, flaques ; sorts Aimant/Onde de l'IA payés en énergie.
+5. Fin : écran de fin de l'interface méta (trophées, coffre, quêtes) ; REJOUER relance une recherche, MENU revient à l'accueil.
+6. Pause (II) → ABANDONNER : défaite en classé, écran de fin, puis retour au menu.
+7. Test Runner > EditMode : tous les assemblies `*.Tests*` au vert.

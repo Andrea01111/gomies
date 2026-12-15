@@ -53,6 +53,7 @@ Aucune session cloud n'a d'éditeur. Le cœur a été compilé et testé hors é
 
 ## Limites connues
 
-- L'IA de chute (`FallAiPilot`, PR #8) appelle `CastShield/CastTurbo` directement, donc sans énergie ni niveau de ligue.
-  Il faudra la faire passer par `Services.Get<ISpellCaster>().TryCast(Owner.Ai, slot)` lors de l'intégration du flux de match. L'IA d'arène, elle, passe déjà par l'énergie.
+- L'IA de chute passe par l'énergie et sa main : `FallPhase.CastSpell` est branché par `SpellBridge` (comme `ArenaSimBehaviour.CastSpell`).
+  Sans système de sorts dans la scène (bac à sable de la chute), elle lance encore ses sorts directement.
+- Chaque sort lancé émet `GameFeedback.RaiseSpellCast` (son + effet du module Feedback).
 - Le HUD définitif n'est pas encore fait (`SpellDebugHud` sert à la validation).

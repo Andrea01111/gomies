@@ -45,6 +45,8 @@ namespace Gomies.Arena
         public float Radius => Rules.Radius;
         public float Time => Rules.Time;
         public bool Paused { get; set; }
+        /// <summary>L'IA d'arène pilote le camp Ai (false = mannequin d'entraînement).</summary>
+        public bool AiEnabled { get => aiEnabled; set => aiEnabled = value; }
 
         // ---- événements pour le flux de match / HUD / audio ----
         public event Action<Owner, Vector3> Victory;                 // premier GOMYSSAH
@@ -64,6 +66,8 @@ namespace Gomies.Arena
         void Awake()
         {
             Instance = this;
+            // adaptateur du flux de match (IMatchParticipant), inerte sans MatchDirector
+            if (!TryGetComponent<ArenaMatchParticipant>(out _)) gameObject.AddComponent<ArenaMatchParticipant>();
             var cfg = configAsset != null ? configAsset.Config.Clone() : new ArenaConfig();
             var rng = seed != 0 ? new SystemArenaRandom(seed) : new SystemArenaRandom();
             Rules = new ArenaRules(cfg, this, new Feedback(this), rng);
@@ -282,7 +286,31 @@ namespace Gomies.Arena
             {
                 _a.Fx.Play(e, _a.transform.position);
                 if (e.Kind == FxKind.Destroy) GameEvents.RaiseGomieDied(e.Owner, e.Tier, W(e.Position));
+                RaiseFeedback(e);
                 _a.FxPlayed?.Invoke(e);
+            }
+
+            // retours « fins » pour l'audio et les effets (module Feedback, via Core)
+            void RaiseFeedback(in FxEvent e)
+            {
+                var pos = W(e.Position);
+                switch (e.Kind)
+                {
+                    case FxKind.Hit:
+                    case FxKind.ShieldBlock:
+                        GameFeedback.RaiseProjectileHit(pos, Palette.OwnerColor(e.Owner));
+                        break;
+                    case FxKind.WallBounce:
+                    case FxKind.BarrierBounce:
+                    case FxKind.EnemyBump:
+                        GameFeedback.RaiseImpact(Mathf.Max(0.2f, e.Intensity), pos);
+                        break;
+                    case FxKind.JellySplat:
+                    case FxKind.ParasitePop:
+                        GameFeedback.RaiseSplat(Mathf.Max(0.3f, e.Intensity), pos,
+                            e.CandyIndex >= 0 && e.CandyIndex < Palette.Candy.Length ? Palette.Candy[e.CandyIndex] : Palette.OwnerColor(e.Owner));
+                        break;
+                }
             }
 
             public override void Merged(Owner owner, int newTier, Vec3 pos)
@@ -322,6 +350,7 @@ namespace Gomies.Arena
                 mr.transform.localScale = Vector3.one * 0.32f * (0.7f + p.ShooterTier * 0.22f);
                 mr.transform.position = W(p.Position);
                 mr.gameObject.SetActive(true);
+                GameFeedback.RaiseProjectileFired(W(p.Position));
             }
 
             public override void ProjectileEnded(Projectile p)
