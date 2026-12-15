@@ -65,6 +65,7 @@ namespace Gomies.Meta
             foreach (var c in Catalog.Cards)
                 if (p.Card(c.Id) == null) p.cards.Add(new CardState { id = c.Id, level = 1, count = 0 });
             while (p.chests.Count < Catalog.ChestSlots) p.chests.Add(ChestSlot.Empty());
+            if (p.quests == null) p.quests = new QuestState(); // profils d'avant les quêtes
             return p;
         }
 
@@ -112,7 +113,7 @@ namespace Gomies.Meta
         }
 
         // ---------------- XP / niveau de compte ----------------
-        static void AddXp(PlayerProfile p, int amount, List<MetaEvent> events)
+        internal static void AddXp(PlayerProfile p, int amount, List<MetaEvent> events)
         {
             p.xp += amount;
             while (p.level < Catalog.MaxAccountLevel && p.xp >= Catalog.XpForLevel(p.level))

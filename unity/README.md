@@ -39,9 +39,10 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
 | `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
 | `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
+| `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, fin de partie | thread interface |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
-Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`).
+Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
 Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
 et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
@@ -82,6 +83,9 @@ Les modules de gameplay les émettent sans dépendre de l'audio.
 - `ISpellCaster` (implémenté par Spells, `Services.Get<ISpellCaster>()`) : énergie, `CanCast`/`TryCast(owner, slot)`, `Power` (niveau figé), événement `SpellCast`.
 - `Services` : registre `Register/Get/TryGet/Unregister`, vidé à chaque Play.
 
+- `IMatchLauncher` (implémenté par le futur flux de match, `Services.Register<IMatchLauncher>(this)`) : `StartMatch()`, `QuitToMenu()`.
+  L'interface l'appelle depuis COMBAT, REJOUER et MENU. Fin de partie attendue : `GameEvents.RaiseMatchEnded(result)` puis `RaisePhaseChanged(MatchPhase.End)`.
+
 ### Couches physiques (`Layers`)
 `6 Gomie`, `7 ArenaFloor`, `8 Tube`, `9 Obstacle`, `10 Platform`, `11 Trigger`. Utiliser les constantes, jamais de chaînes.
 
@@ -117,7 +121,11 @@ if (!res.Ok) Toast(res.error);
 float k = Services.Get<ISpellLevels>().SpellMultiplier(Owner.You, "shield"); // en partie
 GameEvents.RaiseMatchEnded(result);                    // fin de partie → récompenses (MetaStore.MatchReported)
 ```
-Actions : `reportMatch`, `startUnlock`, `openChest`, `claimFree`, `upgradeCard`, `buySkin`, `equipSkin`, `buyDaily`, `buyOffer`, `rename`.
+Actions : `reportMatch`, `startUnlock`, `openChest`, `claimFree`, `upgradeCard`, `buySkin`, `equipSkin`, `buyDaily`, `buyOffer`, `rename`, `claimQuest`.
+
+**Quêtes du jour** (`Meta/Data/Quests.cs`) : 3 objectifs tirés par jour UTC (`profile.quests`), avancés par `ActionTable` après une action réussie
+(fin de partie : duels, victoires, fusions, chutes parfaites, éliminations, palier Gomax ; amélioration ; coffres ouverts),
+réclamés avec `claimQuest` (or, gemmes, XP) ; +10 gemmes quand les 3 sont réclamées. Ajouté sans changer de schéma (champ absent = tiré au chargement).
 Minuteurs de coffres accélérés (`Catalog.DemoTimeScale` = 1 h → 1 min). Boutique fictive, aucun paiement.
 
 ## Rendu (`Gomies.Rendering`)
@@ -206,3 +214,50 @@ Tout est **généré au lancement** : aucun fichier audio ni texture à licencie
 5. Test Runner > EditMode : `Gomies.Feedback.Tests` (synthé : bornes, déterminisme, boucles sans couture) au vert.
 
 Extraits à écouter sans Unity : `audio/` dans les fichiers du projet (planche de sons, deux musiques en double boucle).
+
+## Interface (`Gomies.UI`)
+
+UI Toolkit construit **entièrement en C#** (pas d'UXML/USS) : `MetaUI` (sur `[UI]` de `Main.unity`, avec `UIDocument`) monte la barre du haut,
+5 onglets (Boutique, Collection, Combat, Quêtes, Profil), les pages (chemin des ligues), les fenêtres (coffres, cartes, confirmations, niveau, ligue)
+et l'écran de fin. Portrait 1080 × 1920, mise à l'échelle par la largeur, zone sûre (encoche) appliquée.
+
+- Données : uniquement `MetaStore` (`Act`, `Changed`, `MatchReported`). Aucune règle dans l'UI.
+- Icônes vectorielles dessinées au `Painter2D` (`Kit/Icon.cs`) : pas d'emoji ni de texture, nettes à toute taille. Police **Lilita One** (OFL, `UI/Art/Fonts`).
+- Aperçu 3D (`GomiePreview`) : le Gomie équipé (couleur + accessoire) sur un socle, rendu dans une RenderTexture à fond transparent
+  (scène placée à Y = 3000, caméra active seulement quand un écran l'affiche). Toucher = saut + tremblement.
+- Partie : COMBAT / REJOUER / MENU → `IMatchLauncher`. Sans flux de match enregistré, un **duel de démonstration** propose « Victoire » / « Défaite »
+  et émet un `MatchResult` simulé : toute la boucle (trophées, or, XP, coffre, quêtes, écran de fin) est testable dès maintenant.
+- Pendant la partie (`PhaseChanged` Deck/Fall/Arena) l'interface se cache ; l'écran de fin s'ouvre sur `MetaStore.MatchReported`.
+
+### Raccord avec le module Match (PR #13)
+
+`Gomies.UI` ne référence pas `Gomies.Match`. Une fois les deux mergés, ajouter dans `Match/Runtime` un adaptateur
+(et désactiver l'accueil et l'écran de fin de `MatchUi`, en gardant sa recherche d'adversaire, son HUD et sa pause) :
+
+```csharp
+public sealed class MatchLauncher : IMatchLauncher
+{
+    public void StartMatch() => MatchDirector.Instance.PlayRanked();
+    public void QuitToMenu() => MatchDirector.Instance.QuitToMenu();
+}
+// au démarrage du directeur : Services.Register<IMatchLauncher>(new MatchLauncher());
+```
+Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT (menu déroulant) en étendant `IMatchLauncher`.
+`Quests.TrackMatch` devra ignorer `MatchResult.mode` = entraînement (le champ arrive avec #13).
+
+### Valider l'interface dans l'éditeur
+
+1. **Gomies > Setup > Tout configurer + interface** (ou, si le socle est déjà configuré, **7. Interface (UI Toolkit)**) :
+   crée `UI/Settings/GomiesPanelSettings.asset` + thème, ajoute `UIDocument` + `MetaUI` (police assignée) sur `[UI]` de `Main.unity`.
+   À relancer si l'étape 6 recrée `Main.unity`.
+2. Game view en **1080 × 1920** (ou un téléphone du Device Simulator), ouvrir `Main.unity`, **Play** :
+   - Accueil : bannière de ligue (Prairie Bonbon, 0 / 200), Gomie turquoise en 3D sur son socle (toucher = saut), bouton COMBAT, coffre gratuit, coffre en bois à « Déverrouiller ».
+   - Coffre gratuit → ouverture animée (le coffre tremble, tap = récompense suivante, récapitulatif).
+   - Coffre en bois → fenêtre : Déverrouiller (30 s en démo) ou ouvrir tout de suite en gemmes ; compte à rebours puis « OUVRIR ».
+   - COMBAT → duel de démonstration → Victoire : écran de fin (stats, +30 trophées, or, XP, coffre d'argent), barre d'XP animée.
+   - Collection : 4 cartes (flèche verte si améliorable), fiche de carte (effet actuel › suivant, Améliorer) ; apparences (Équiper / acheter) → l'aperçu 3D change.
+   - Boutique : offre gratuite du jour, cartes, coffres, or, gemmes fictives, apparences. Quêtes : progression après quelques duels, Récupérer, bonus.
+   - Profil : renommer (crayon), stats, derniers duels, Chemin des ligues, Réinitialiser.
+3. Console sans erreur. Si l'aperçu 3D apparaît sur fond noir : vérifier que la caméra `PreviewCamera` a bien HDR désactivé
+   (le fond doit rester transparent) ; s'il est vide : `ModelLibrary` non actif (étape 5 du Setup).
+4. Test Runner > EditMode : `Gomies.Meta.Tests` (dont `QuestsTests`) au vert.
