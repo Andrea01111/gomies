@@ -4,7 +4,8 @@
 // bras rotatif et les cerveaux, puis vise PILE son plus gros Gomie
 // nourrissable en anticipant le manège (landSkill), avec bruit et
 // erreurs. Sorts de chute : bouclier si l'intégrité baisse, turbo en
-// haut du tube. Les manipulations d'arène restent au module Arena.
+// haut du tube, lancés via CastSpell (énergie et cartes du module
+// Spells, branché par FallPhase). Les manipulations d'arène restent au module Arena.
 // ============================================================
 using System.Collections.Generic;
 using Gomies.Core;
@@ -12,8 +13,18 @@ using UnityEngine;
 
 namespace Gomies.Fall
 {
+    /// <summary>Sorts de chute que l'IA sait lancer.</summary>
+    public enum FallSpell { Shield, Turbo }
+
     public class FallAiPilot : IFallInput
     {
+        /// <summary>
+        /// Lancement d'un sort par l'IA (true = lancé). FallPhase le relie au
+        /// système de sorts (énergie, main, niveau de ligue) ; null = sorts
+        /// directs, sans énergie (bac à sable de la chute seul).
+        /// </summary>
+        public System.Func<FallSpell, bool> CastSpell;
+
         readonly FallDriver _driver;
         readonly FallConfig _cfg;
         readonly IArenaLanding _arena;
@@ -161,8 +172,14 @@ namespace Gomies.Fall
         {
             var d = _driver;
             if (!d.Falling) return;
-            if (d.Hp < 45f) { d.CastShield(); return; }
-            if (d.Hp > 85f && d.Body && d.Body.position.y > _cfg.tube.exit + 55f) d.CastTurbo();
+            if (d.Hp < 45f) { Cast(FallSpell.Shield); return; }
+            if (d.Hp > 85f && d.Body && d.Body.position.y > _cfg.tube.exit + 55f) Cast(FallSpell.Turbo);
+        }
+
+        bool Cast(FallSpell spell)
+        {
+            if (CastSpell != null) return CastSpell(spell);
+            return spell == FallSpell.Shield ? _driver.CastShield() : _driver.CastTurbo();
         }
     }
 }

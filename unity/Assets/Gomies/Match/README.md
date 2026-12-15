@@ -43,47 +43,20 @@ Ajouts au socle : `Core/Data/AiProfile.cs`, `Core/Data/MatchSetup.cs` (`GameMode
 `Core/Data/MatchPhase.cs` (déplacé de `GameEvents.cs`, même namespace), `Core/Runtime/MatchContracts.cs` (`IMatchParticipant`, `MatchParticipants`, `IMatchContext`),
 `MatchResult.mode / difficulty / opponent / duration`, copies à l'identique de `Core/Runtime/SpellContracts.cs` (#11) et `FeedbackEvents.cs` (#12 : compte à rebours et sons d'interface émis ici), `Rules.ApplyMatch` par mode (+ 4 tests dans `Meta/Tests`), `MetaStore.SpellMultiplier` lit `aiSpellLevel` de la partie.
 
-## Brancher un module (après merge de #8 chute et #10 arène)
+## Modules branchés (intégration staging)
 
-Le directeur ne référence aucun module : chacun ajoute un petit participant. Tant qu'aucun n'est dans la scène,
-`SimulatedMatchParticipant` joue la partie (banc d'essai). Adaptateurs prévus, à ajouter dans leurs modules :
+Le directeur pilote tout `IMatchParticipant` inscrit ; sans participant, `SimulatedMatchParticipant` joue la partie (banc d'essai).
+Adaptateurs ajoutés tout seuls par leur module (Awake), inertes sans `MatchDirector` :
 
-```csharp
-// Fall/Runtime/FallMatchParticipant.cs (sur le même objet que FallPhase)
-public sealed class FallMatchParticipant : MonoBehaviour, IMatchParticipant
-{
-    FallPhase _fall;
-    void Awake() { _fall = GetComponent<FallPhase>(); _fall.Event += OnFall; }
-    void OnEnable() => MatchParticipants.Register(this);
-    void OnDisable() => MatchParticipants.Unregister(this);
-    public void MatchSetup(MatchSetup s)
-    {
-        var ai = FallConfig.Active.ai;                       // profil de l'adversaire
-        ai.reaction = s.ai.reaction; ai.mistake = s.ai.mistake; ai.drift = s.ai.drift;
-        ai.skill = s.ai.skill; ai.landSkill = s.ai.landSkill; ai.landError = new Vector2(s.ai.landErrorMin, s.ai.landErrorMax);
-        _fall.Begin(s.seed);                                  // + s.fallsPerPlayer, s.ai.active (mannequin), s.ai.jumpDelay
-    }
-    public void MatchGo() => _fall.Go();
-    public void MatchPause(bool p) { }                        // Time.timeScale = 0 suffit
-    public void MatchStop() => _fall.End();
-    void OnFall(FallEvent e)
-    {
-        if (!Services.TryGet<IMatchContext>(out var m)) return;
-        if (e.Kind == FallEventKind.Landed && e.Perfect) m.RecordStat(e.Owner, MatchStat.Perfect);
-        if (e.Kind == FallEventKind.Exhausted) m.NotifyDropsExhausted(e.Owner);
-    }
-}
+- `Fall/Runtime/FallMatchParticipant.cs` (à côté de `FallPhase`) : copie de `FallConfig` par partie (profil IA de la chute, `fallsPerPlayer`, 0 = illimité),
+  mannequin = l'adversaire ne saute pas (`FallPhase.AiActive`), `Begin(seed)` au plateau, `Go()` au GO, chutes PILE → `MatchStat.Perfect`, plus de lâchers → `NotifyDropsExhausted`.
+- `Arena/Runtime/ArenaMatchParticipant.cs` (à côté de `ArenaSimBehaviour`) : cuvette vidée, profil de l'IA d'arène (`DragEvery`, `PullAccel`, `SpellEvery`, mannequin = IA coupée),
+  pression coupée si `MatchSetup.pressure = false`, arène en pause jusqu'au GO.
+- `Match/Runtime/MatchLauncher.cs` : `IMatchLauncher` pour l'interface méta (`Gomies.UI`). COMBAT = classé, REJOUER = même mode, MENU = retour (abandon = défaite en classé).
+  Quand l'interface méta est là (`IMenuHost` dans `Services`), `MatchUi` n'affiche plus son accueil ni sa fin : il garde la recherche d'adversaire, le HUD et la pause.
+  Une recherche annulée émet `PhaseChanged(Home)` pour que le menu réapparaisse.
 
-// Arena/Runtime/ArenaMatchParticipant.cs (sur le même objet que ArenaSimBehaviour)
-public void MatchSetup(MatchSetup s)
-{
-    _arena.ResetArena();
-    var a = _arena.Config.Ai; a.DragEvery = s.ai.dragEvery; a.PullAccel = s.ai.pullAccel; a.SpellEvery = s.ai.spellEvery;
-    _arena.Paused = true;                                    // l'arène attend le GO ; s.pressure → désactiver l'envoi de bruit
-}
-public void MatchGo() => _arena.Paused = false;
-public void MatchStop() => _arena.Paused = true;
-```
+Menu **Gomies > Match > Installer la partie complète** : `[Fall]` (FallPhase + FallFx), `[Arena]` (arène + entrée), `[UI]` (directeur + MatchUi), `[Spells]` (SpellSystem + boutons provisoires).
 
 Sorts et énergie : c'est le module Spells (#11, `ISpellCaster`) qui les possède ; il démarre sur `PhaseChanged` (Deck) que ce flux émet. L'énergie de `MatchFlow` ne sert qu'au banc d'essai, le HUD lit `ISpellCaster` dès qu'il est là.
 Victoire, score et lâchers passent déjà par `GameEvents` (`GomieMerged` au palier final = GOMYSSAH, `ScoreAdded`, `GomieLanded`) : rien d'autre à brancher.

@@ -107,6 +107,14 @@ namespace Gomies.Fall
             SpawnDrop(true);
         }
 
+        /// <summary>Camp inactif (mannequin d'entraînement) : aucun lâcher, signale Exhausted.</summary>
+        public void Exhaust()
+        {
+            if (State != FallState.Idle) return;
+            DropsLeft = 0;
+            TrySpawn();
+        }
+
         /// <summary>GO (ou relance) : saute s'il attend, sinon fait apparaître le lâcher suivant.</summary>
         public void TrySpawn()
         {

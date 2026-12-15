@@ -54,6 +54,7 @@ namespace Gomies.Match
         public event Action<string> Error;
 
         CancellationTokenSource _search;
+        MatchLauncher _launcher;
         SimulatedMatchParticipant _sim;
         uint _seedCounter;
 
@@ -89,6 +90,7 @@ namespace Gomies.Match
         void OnEnable()
         {
             Services.Register<IMatchContext>(this);
+            Services.Register<IMatchLauncher>(_launcher ??= new MatchLauncher(this));
             GameEvents.ScoreAdded += OnScoreAdded;
             GameEvents.GomieMerged += OnGomieMerged;
             GameEvents.GomieSpawned += OnGomieSpawned;
@@ -98,6 +100,7 @@ namespace Gomies.Match
         void OnDisable()
         {
             Services.Unregister<IMatchContext>(this);
+            if (_launcher != null) Services.Unregister<IMatchLauncher>(_launcher);
             GameEvents.ScoreAdded -= OnScoreAdded;
             GameEvents.GomieMerged -= OnGomieMerged;
             GameEvents.GomieSpawned -= OnGomieSpawned;
@@ -147,14 +150,14 @@ namespace Gomies.Match
             catch (OperationCanceledException)
             {
                 Searching = false;
-                SearchCancelled?.Invoke();
+                OnSearchCancelled();
             }
             catch (Exception e)
             {
                 Searching = false;
                 Debug.LogException(e);
                 Error?.Invoke("Matchmaking indisponible");
-                SearchCancelled?.Invoke();
+                OnSearchCancelled();
             }
             finally
             {
@@ -164,6 +167,13 @@ namespace Gomies.Match
         }
 
         public void CancelSearch() => _search?.Cancel();
+
+        // retour à l'accueil sans partie jouée : l'interface méta se réaffiche sur PhaseChanged(Home)
+        void OnSearchCancelled()
+        {
+            SearchCancelled?.Invoke();
+            GameEvents.RaisePhaseChanged(MatchPhase.Home);
+        }
 
         /// <summary>Duel amical contre l'IA, difficulté au choix.</summary>
         public void PlayDuel(AiDifficulty difficulty)

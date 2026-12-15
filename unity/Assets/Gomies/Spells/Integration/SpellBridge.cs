@@ -6,7 +6,9 @@
 //    avec les valeurs du lanceur (niveau de carte / ligue) ;
 //  · énergie : chute parfaite (FallPhase.Event), bonus et pads
 //    (ArenaSimBehaviour.EnergyGained) ;
-//  · IA d'arène : ArenaSimBehaviour.CastSpell passe par l'énergie.
+//  · IA : ArenaSimBehaviour.CastSpell et FallPhase.CastSpell passent
+//    par l'énergie et la main de l'IA ;
+//  · retour « sort lancé » (GameFeedback.SpellCast) pour l'audio/FX.
 // Créé tout seul au lancement (BeforeSceneLoad), suit les instances
 // FallPhase / ArenaSimBehaviour qui apparaissent et disparaissent.
 // ============================================================
@@ -65,7 +67,12 @@ namespace Gomies.Spells
 
         void Bind(FallPhase fall, ArenaSimBehaviour arena, ISpellCaster caster = null)
         {
-            if (_fall) _fall.Event -= OnFallEvent;
+            if (_caster != null) _caster.SpellCast -= OnSpellCast;
+            if (_fall)
+            {
+                _fall.Event -= OnFallEvent;
+                _fall.CastSpell = null;
+            }
             if (_arena)
             {
                 _arena.EnergyGained -= OnArenaEnergy;
@@ -74,7 +81,12 @@ namespace Gomies.Spells
             _fall = fall;
             _arena = arena;
             _caster = caster;
-            if (_fall) _fall.Event += OnFallEvent;
+            if (_caster != null) _caster.SpellCast += OnSpellCast;
+            if (_fall)
+            {
+                _fall.Event += OnFallEvent;
+                _fall.CastSpell = _caster != null ? CastForFallAi : (System.Func<Owner, FallSpell, bool>)null; // sans système de sorts : sorts directs (bac à sable)
+            }
             if (_arena)
             {
                 _arena.EnergyGained += OnArenaEnergy;
@@ -145,13 +157,27 @@ namespace Gomies.Spells
 
         void OnArenaEnergy(Owner o, float amount) => _caster?.AddEnergy(o, amount);
 
-        bool CastForArenaAi(Owner o, ArenaSpell spell)
+        bool CastForArenaAi(Owner o, ArenaSpell spell) => CastCard(o, spell == ArenaSpell.Magnet ? "magnet" : "wave");
+
+        // l'IA de chute ne lance que les cartes de sa main, au prix de son énergie
+        bool CastForFallAi(Owner o, FallSpell spell) => CastCard(o, spell == FallSpell.Shield ? "shield" : "turbo");
+
+        bool CastCard(Owner o, string id)
         {
-            if (_caster == null) return false;
-            string id = spell == ArenaSpell.Magnet ? "magnet" : "wave";
+            if (_caster == null || !_caster.Running) return false;
             for (int i = 0; i < _caster.SlotCount; i++)
                 if (_caster.CardIdAt(o, i) == id) return _caster.TryCast(o, i);
             return false;
+        }
+
+        void OnSpellCast(Owner o, int slot, string cardId)
+        {
+            Vector3 pos;
+            var d = cardId == "shield" || cardId == "turbo" ? Driver(o) : null;
+            if (d != null && d.Body) pos = d.Body.position;
+            else if (_arena) pos = _arena.transform.position;
+            else pos = Vector3.zero;
+            GameFeedback.RaiseSpellCast(pos, Palette.OwnerColor(o));
         }
 
         static T Find<T>() where T : Object

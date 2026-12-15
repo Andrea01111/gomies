@@ -55,6 +55,16 @@ namespace Gomies.Fall
         /// <summary>Tous les événements des drivers (HUD, audio, FX).</summary>
         public event Action<FallEvent> Event;
 
+        /// <summary>
+        /// Sorts de l'IA de chute (owner, sort) → lancé ? Branché par le module
+        /// Spells (énergie, main figée, niveau de ligue). null = sorts directs
+        /// sans énergie (bac à sable de la chute seul).
+        /// </summary>
+        public Func<Owner, FallSpell, bool> CastSpell;
+
+        /// <summary>false = l'adversaire ne saute pas (mannequin d'entraînement). À régler avant Begin.</summary>
+        public bool AiActive { get; set; } = true;
+
         readonly List<FallDriver> _drivers = new List<FallDriver>();
         readonly Dictionary<FallDriver, IFallInput> _inputs = new Dictionary<FallDriver, IFallInput>();
         FallAiPilot _aiPilot;
@@ -63,6 +73,12 @@ namespace Gomies.Fall
         static readonly WaitForFixedUpdate WaitFixed = new WaitForFixedUpdate();
 
         FallConfig Cfg => config ? config : FallConfig.Active;
+
+        // adaptateur du flux de match (IMatchParticipant), inerte sans MatchDirector
+        void Awake()
+        {
+            if (!TryGetComponent<FallMatchParticipant>(out _)) gameObject.AddComponent<FallMatchParticipant>();
+        }
 
         /// <summary>
         /// Nouvelle partie : (re)construit le tube et place les Gomies sur le
@@ -117,11 +133,12 @@ namespace Gomies.Fall
             if (_playerInput == null) Services.TryGet(out _playerInput);
             _aiPilot = new FallAiPilot(Ai, cfg, arena, seed ^ 0x9E3779B9u);
             _aiPilot.SetTube(tube);
+            _aiPilot.CastSpell = CastForAi;
             _inputs[You] = _playerInput;
             _inputs[Ai] = _aiPilot;
             if (grab != null) { grab.Grabbed += OnGrabbed; grab.Released += OnReleased; }
 
-            foreach (var d in _drivers) d.Stage();
+            foreach (var d in _drivers) if (d != Ai || AiActive) d.Stage();
             Running = true;
             _camMode = CameraMode.Arena;
             _post = StartCoroutine(PostPhysics());
@@ -132,7 +149,11 @@ namespace Gomies.Fall
         {
             if (!Running) return;
             tube.OpenGate();
-            foreach (var d in _drivers) d.TrySpawn();
+            foreach (var d in _drivers)
+            {
+                if (d == Ai && !AiActive) d.Exhaust();
+                else d.TrySpawn();
+            }
         }
 
         /// <summary>Fin de partie : détruit les Gomies en chute, garde le tube.</summary>
@@ -156,6 +177,8 @@ namespace Gomies.Fall
             // nouveau lâcher du joueur : la caméra repart de derrière le Gomie
             if (e.Kind == FallEventKind.Spawn && e.Owner == Owner.You && _playerInput is IFallCameraControl cam && You.Body)
                 cam.ResetFall(You.Body.transform);
+            if (e.Kind == FallEventKind.Bounce || e.Kind == FallEventKind.Hit)
+                GameFeedback.RaiseImpact(e.Kind == FallEventKind.Hit ? Mathf.Max(0.6f, e.Strength) : e.Strength, e.Position);
             Event?.Invoke(e);
         }
 
@@ -171,8 +194,28 @@ namespace Gomies.Fall
         }
 
         FallDriver Of(Owner o) => o == Owner.You ? You : Ai;
+
+        bool CastForAi(FallSpell spell)
+        {
+            if (CastSpell != null) return CastSpell(Owner.Ai, spell);
+            if (Ai == null) return false;
+            return spell == FallSpell.Shield ? Ai.CastShield() : Ai.CastTurbo();
+        }
         void OnGrabbed(Owner by, Owner target) => Of(by)?.RaiseGrab(true);
         void OnReleased(Owner by, Owner target, GrabEnd end) => Of(by)?.RaiseGrab(false);
+
+        float _wind;
+
+        // vent de chute du joueur (0..1) pour l'audio
+        void Update()
+        {
+            float w = 0f;
+            if (Running && You != null && You.State == FallState.Falling && You.Body)
+                w = Mathf.Clamp01(-You.Body.Vel().y / Mathf.Max(1f, Cfg.fall.maxSpeed));
+            if (Mathf.Abs(w - _wind) < 0.02f && (w > 0f || _wind == 0f)) return;
+            _wind = w;
+            GameFeedback.RaiseWind(w);
+        }
 
         void FixedUpdate()
         {
