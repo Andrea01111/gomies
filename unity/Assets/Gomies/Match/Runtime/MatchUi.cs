@@ -254,7 +254,9 @@ namespace Gomies.Match
             // avec l'interface méta (Gomies.UI), l'accueil et la fin sont les siens
             bool menuHost = Services.TryGet<IMenuHost>(out _);
             Show(_home, f.State == FlowState.Idle && !_d.Searching && !menuHost);
-            Show(_hud, inMatch && !searching);
+            bool hud = inMatch && !searching;
+            if (hud && !_hud.gameObject.activeSelf) InvalidateHud(); // nouvelle partie : tout réécrire
+            Show(_hud, hud);
             Show(_pause, inMatch && f.Paused);
             bool ended = f.State == FlowState.Ended;
             if (menuHost) ended = false;
@@ -264,8 +266,14 @@ namespace Gomies.Match
             float dt = Time.unscaledDeltaTime;
             if (_search.gameObject.activeSelf)
             {
+                if (_searchT == 0f) _hudSearchS = int.MinValue;
                 _searchT += dt;
-                if (_d.Searching) _searchSub.text = $"{_searchT:0} s · ligue {MetaStore.Instance.League().Name}";
+                int searchS = Mathf.RoundToInt(_searchT);
+                if (_d.Searching && searchS != _hudSearchS)
+                {
+                    _hudSearchS = searchS;
+                    _searchSub.text = $"{searchS} s · ligue {MetaStore.Instance.League().Name}";
+                }
             }
             if (inMatch) RefreshHud(f);
             if (_announceT > 0f)
@@ -284,24 +292,67 @@ namespace Gomies.Match
             if (c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
         }
 
+        // Valeurs affichées : on ne réécrit un texte (allocation + reconstruction du canvas)
+        // que lorsqu'il change, pas à chaque image.
+        int _hudScoreYou = int.MinValue, _hudScoreAi = int.MinValue, _hudSeconds = int.MinValue, _hudSearchS = int.MinValue;
+        MatchPhase _hudPhase = (MatchPhase)(-1);
+        float _hudFillYou = -1f, _hudFillAi = -1f;
+
+        static readonly string[] Numbers = BuildNumbers(200);
+        static string[] BuildNumbers(int n)
+        {
+            var a = new string[n];
+            for (int i = 0; i < n; i++) a[i] = i.ToString();
+            return a;
+        }
+
+        void InvalidateHud()
+        {
+            _hudScoreYou = _hudScoreAi = _hudSeconds = int.MinValue;
+            _hudPhase = (MatchPhase)(-1);
+            _hudFillYou = _hudFillAi = -1f;
+        }
+
+        static string Num(int v) => v >= 0 && v < Numbers.Length ? Numbers[v] : v.ToString();
+
         void RefreshHud(MatchFlow f)
         {
-            _scoreYou.text = f.Score(Owner.You).ToString();
-            _scoreAi.text = f.Score(Owner.Ai).ToString();
-            if (!f.Setup.Timed) _timer.text = "∞";
-            else if (f.Overtime) _timer.text = "PROL.";
-            else
+            int sy = f.Score(Owner.You), sa = f.Score(Owner.Ai);
+            if (sy != _hudScoreYou) { _hudScoreYou = sy; _scoreYou.text = Num(sy); }
+            if (sa != _hudScoreAi) { _hudScoreAi = sa; _scoreAi.text = Num(sa); }
+
+            // -1 = illimité, -2 = prolongation, sinon secondes restantes
+            int secs = !f.Setup.Timed ? -1 : f.Overtime ? -2 : Mathf.CeilToInt(f.TimeLeft);
+            if (secs != _hudSeconds)
             {
-                int s = Mathf.CeilToInt(f.TimeLeft);
-                _timer.text = $"{s / 60}:{s % 60:00}";
-                _timer.color = s <= 10 ? Palette.Ai : Color.white;
+                _hudSeconds = secs;
+                if (secs == -1) _timer.text = "∞";
+                else if (secs == -2) _timer.text = "PROL.";
+                else
+                {
+                    _timer.text = $"{secs / 60}:{secs % 60:00}";
+                    _timer.color = secs <= 10 ? Palette.Ai : Color.white;
+                }
             }
-            _phase.text = f.Phase == MatchPhase.Deck ? "PLATEAU" : f.Phase == MatchPhase.Fall ? "CHUTE" : f.Phase == MatchPhase.Arena ? "ARÈNE" : "";
+            if (f.Phase != _hudPhase)
+            {
+                _hudPhase = f.Phase;
+                _phase.text = f.Phase == MatchPhase.Deck ? "PLATEAU" : f.Phase == MatchPhase.Fall ? "CHUTE" : f.Phase == MatchPhase.Arena ? "ARÈNE" : "";
+                // texte fixe pendant la partie : rafraîchi avec la phase suffit
+                _oppName.text = f.Setup.opponent != null ? f.Setup.opponent.name : "";
+                _pauseQuit.text = f.Setup.Ranked ? "ABANDONNER (DÉFAITE)" : "QUITTER";
+            }
             float max = Mathf.Max(1f, _d.MaxEnergy);
-            SetFill(_energyYou, _d.Energy(Owner.You) / max);
-            SetFill(_energyAi, _d.Energy(Owner.Ai) / max);
-            _oppName.text = f.Setup.opponent != null ? f.Setup.opponent.name : "";
-            _pauseQuit.text = f.Setup.Ranked ? "ABANDONNER (DÉFAITE)" : "QUITTER";
+            SetFill(_energyYou, _d.Energy(Owner.You) / max, ref _hudFillYou);
+            SetFill(_energyAi, _d.Energy(Owner.Ai) / max, ref _hudFillAi);
+        }
+
+        static void SetFill(Image fill, float k, ref float last)
+        {
+            k = Mathf.Clamp01(k);
+            if (Mathf.Abs(k - last) < 0.002f) return; // évite de salir la mise en page pour rien
+            last = k;
+            SetFill(fill, k);
         }
 
         static void SetFill(Image fill, float k) => fill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(k), 1f);

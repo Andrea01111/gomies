@@ -41,7 +41,8 @@ namespace Gomies.Core
             Time.fixedDeltaTime = c.fixedStep;
             // dt plafonné (le prototype plafonne à 0.05) : évite l'effet tunnel après un lag
             Time.maximumDeltaTime = 0.05f;
-            Application.targetFrameRate = c.targetFrameRate;
+            // le palier de qualité (Gomies.Performance) peut viser 30 FPS (Low, économie de batterie)
+            Application.targetFrameRate = Perf.FrameRate(c.targetFrameRate);
             QualitySettings.vSyncCount = 0;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             ApplyEnvironment(c);
