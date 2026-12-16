@@ -45,6 +45,7 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Clips` (+ `Clips/Core` C# pur) | `Gomies.Clips`, `Gomies.Clips.Core` (+ `Gomies.Clips.Editor`) | clips verticaux des meilleurs moments : capture, montage, MP4 / GIF, partage natif (plugins Android / iOS) | thread clips |
 | `Referral` (+ `Referral/Core` C# pur) | `Gomies.Referral`, `Gomies.Referral.Core` (+ `Gomies.Referral.Editor`) | parrainage : codes, backend simulé / serveur, liens d'invitation (règles dans `Meta/Data/Referrals.cs`) | thread clips |
 | `Online` (+ `Online/Core`, `Online/Server` C# pur) | `Gomies.Online`, `Gomies.Online.Core`, `Gomies.Online.Server` (+ `Gomies.Online.Editor`) | comptes (invité, Apple/Google), profil côté serveur, duel en ligne (matchmaking, relais, synchro, arbitre anti-triche), mode simulé sans serveur — voir `Online/README.md` et `server/README.md` | thread duel en ligne |
+| `Performance` (+ `Performance/Core` C# pur) | `Gomies.Performance`, `Gomies.Performance.Core` (+ `Gomies.Performance.Editor`) | qualité adaptative mobile : palier de l'appareil (Low / Medium / High), réglages URP à l'exécution, résolution dynamique, budgets et mesures, caméra au repos derrière les menus — voir `Assets/Gomies/Performance/README.md` | thread performance |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
@@ -91,6 +92,10 @@ Les modules de gameplay les émettent sans dépendre de l'audio.
 
 - `IMatchLauncher` (implémenté par le futur flux de match, `Services.Register<IMatchLauncher>(this)`) : `StartMatch()`, `QuitToMenu()`.
   L'interface l'appelle depuis COMBAT, REJOUER et MENU. Fin de partie attendue : `GameEvents.RaiseMatchEnded(result)` puis `RaisePhaseChanged(MatchPhase.End)`.
+
+- `IPerformanceInfo` (implémenté par `Gomies.Performance`, `Core/Data/PerformanceContracts.cs`) : palier (`QualityTier`), FPS visé,
+  part des particules, économie de batterie, événement `LowMemory`. Les modules lisent la façade `Perf` (`Core/Runtime/Perf.cs`) :
+  `Perf.Count(n)` pour les particules, `Perf.FrameRate(fallback)` (déjà utilisé par `GameBootstrap`).
 
 - `IPlayerOptions` (implémenté par `Gomies.Options`, `Core/Runtime/OptionsContracts.cs`) : langue, taille du texte, mode daltonien,
   animations / secousses réduites, vibrations. Les modules lisent `Accessibility` (valeurs par défaut sans Options) :

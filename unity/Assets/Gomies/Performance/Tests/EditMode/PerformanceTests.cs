@@ -159,7 +159,7 @@ namespace Gomies.Performance.Tests
         [Test] public void RemonteAvecLaMesureCpuGpu()
         {
             var g = new FrameGovernor(0.7f, 0.6f, 1f, 60);
-            Run(g, 30f, 16.6f, 8f); // beaucoup de marge
+            Run(g, 50f, 16.6f, 8f); // beaucoup de marge : +0,05 toutes les ~7 s
             Assert.AreEqual(1f, g.Scale, 1e-4f);
         }
 
