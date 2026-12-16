@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 
 namespace Gomies.UI
@@ -59,13 +60,16 @@ namespace Gomies.UI
         public static readonly Color CardTop = Palette.Hex(0x9FD4F8);
         public static readonly Color CardBottom = Palette.Hex(0x4E5A86);
 
-        // ---- typographie
+        // ---- typographie (multipliées par TextScale dans Ui.Text : réglage « Taille du texte »)
         public const float FontXs = 30f;
         public const float FontS = 36f;
         public const float FontM = 44f;
         public const float FontL = 56f;
         public const float FontXl = 76f;
         public const float FontTitle = 120f;
+
+        /// <summary>Facteur de taille du texte (réglages d'accessibilité), appliqué à chaque Label créé par Ui.Text.</summary>
+        public static float TextScale = 1f;
 
         // ---- dimensions
         public const float Margin = 40f;
@@ -79,7 +83,7 @@ namespace Gomies.UI
         }
 
         public static Color RarityColor(Rarity r) => Parse(Catalog.Rarities[r].Color, Color.white);
-        public static string RarityName(Rarity r) => Catalog.Rarities[r].Name;
+        public static string RarityName(Rarity r) => Names.Rarity(r);
         public static Color LeagueColor(LeagueDef l) => Parse(l.Color, Green);
         public static Color ChestColor(string type) => Catalog.Chests.TryGetValue(type, out var c) ? Parse(c.Color, Gold) : Gold;
 

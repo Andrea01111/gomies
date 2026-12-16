@@ -100,7 +100,8 @@ namespace Gomies.Rendering
         /// Secousse amortie (Shake de visuals.js : décroissance exp(-5.5·dt), plafond 2.4).
         /// Le bruit blanc du prototype est remplacé par un bruit de Perlin à ~22 Hz
         /// (même amplitude, moins de « grésillement » sur écran 120 Hz) avec un
-        /// léger roulis. L'échelle vient des réglages joueur (IFeedbackSettings, 0 = coupée).
+        /// léger roulis. L'échelle vient des réglages joueur (IFeedbackSettings, 0 = coupée)
+        /// × Accessibility.ShakeScale (réglage « Réduire les secousses » de Gomies.Options).
         /// </summary>
         void ApplyShake(Transform t, float dt)
         {
@@ -108,7 +109,7 @@ namespace Gomies.Rendering
             if (_shake < 0.001f) _shake = 0f;
             if (_shake <= 0f) return;
 
-            float scale = Services.TryGet<IFeedbackSettings>(out var fs) ? fs.ShakeScale : 1f;
+            float scale = (Services.TryGet<IFeedbackSettings>(out var fs) ? fs.ShakeScale : 1f) * Accessibility.ShakeScale; // + réglage « Réduire les secousses »
             float a = _shake * scale;
             if (a <= 0f) return;
             _shakeTime += dt * ShakeFrequency;

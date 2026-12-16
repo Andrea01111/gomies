@@ -1,0 +1,287 @@
+# Gomies: English texts. Same keys as fr.txt (base language). Missing keys fall back to French.
+
+app.name = Gomies
+
+# ---- formats
+fmt.pct = {0}%
+time.s = {0}s
+time.min = {0} min
+time.min_s = {0} min {1}
+time.h_min = {0}h {1}
+time.d_h = {0}d {1}h
+ago.now = just now
+ago.min = {0} min ago
+ago.h = {0}h ago
+ago.d = {0}d ago
+
+# ---- common
+common.loading = Loading…
+common.cancel = Cancel
+common.great = Awesome!
+common.max = MAX
+common.level = Level {0}
+common.level_short = Lvl {0}
+common.gold = Gold
+common.gems = Gems
+common.xp = XP
+common.reward_xp = +{0} XP
+common.action_failed = Something went wrong
+common.profile_unavailable = Profile unavailable: {0}
+common.chest = Chest
+result.win = Victory
+result.loss = Defeat
+
+# ---- tab bar
+nav.shop = Shop
+nav.collection = Collection
+nav.home = Battle
+nav.quests = Quests
+nav.profile = Profile
+
+# ---- home
+home.fight = BATTLE
+home.free_chest = Free chest!
+home.free_chest_in = Free chest in {0}
+home.next_free_in = Next free chest in {0}
+home.next_league = Next league › {0}
+home.max_league = Top league reached!
+home.ai_info = AI duel · AI spells lvl {0} · your cards: +{1} per level
+home.duel_not_wired = Duels aren't hooked up yet
+home.slots_full = Slots full: victory chest lost
+slot.empty = Empty slot
+slot.unlock = Unlock
+slot.open = Open
+slot.ready = Ready!
+slot.open_now = OPEN
+slot.win_to_get = Win a duel to earn a chest!
+
+# ---- chests
+chest.duration = Unlock time: {0}
+chest.open_for = Open · {0}
+reveal.tap_open = Tap to open
+reveal.tap_continue = Tap to continue
+reveal.more.one = {0} more · tap to continue
+reveal.more.other = {0} more · tap to continue
+reveal.summary = Chest contents
+reveal.can_upgrade = Upgrade available!
+
+# ---- cards
+card.bonus = Duel bonus: +{0}
+card.stat_line = {0}: {1}
+card.max_level = Max level reached!
+card.progress.one = {1} / {0} card
+card.progress.other = {1} / {0} cards
+card.upgrade = Upgrade · {0}
+card.account_xp = +{0} account XP
+card.missing.one = You need {0} more card: open chests!
+card.missing.other = You need {0} more cards: open chests!
+
+# ---- collection
+collection.deck = Your spell deck
+collection.deck_info = Each level = +{0} power in duels. Upgrade with cards + gold.
+collection.look = Look
+collection.colors = Colors
+collection.accessories = Accessories
+skin.equipped = Equipped
+skin.equip = Equip
+skin.unlocks_in = Unlocks in {0}
+skin.buy_gold = Buy this look for {0} gold?
+skin.buy_gems = Buy this look for {0} gems?
+skin.unlocked = {0} unlocked!
+
+# ---- shop
+shop.notice = Mock shop · closed test preview · no real payments
+shop.daily = Daily deals
+shop.renew = refresh in {0}
+shop.chests = Chests
+shop.gold = Gold
+shop.gems = Gems
+shop.look = Looks
+shop.bought = Bought
+shop.free = FREE
+shop.gift_claimed = Daily gift claimed!
+shop.buy_cards = Buy these cards for {0} gold?
+shop.cards_added = Cards added to your collection!
+shop.chest_cards.one = ×{0} card
+shop.chest_cards.other = ×{0} cards
+shop.open_chest = Open this chest right now for {0} gems?
+shop.gold_qty = {0} gold
+shop.trade = Trade {0} gems for {1} gold?
+shop.demo_free = demo: free
+shop.fake_buy = Mock purchase: +{0} gems
+
+# ---- quests
+quests.title = Daily quests
+quests.renew = new in {0}
+quests.intro = Play, merge, upgrade: every quest gives gold, gems and account XP.
+quests.none = Quests will arrive next time you launch the game.
+quests.bonus_done = Daily bonus claimed!
+quests.bonus_goal = Complete all {0} quests: +{1} gems
+quests.claim = Claim
+quests.done = Quest complete!
+quests.bonus_unlocked = Daily bonus unlocked!
+
+# ---- profile
+profile.local_notice = Local account (demo) · online sync will come with online duels
+profile.sub = Level {0} · {1}
+profile.id = ID {0}
+profile.leagues = League road
+profile.history = Recent duels
+profile.no_history = No duels yet: your turn to play!
+profile.language = Language
+profile.settings = Settings
+profile.reset = Reset profile (demo)
+profile.reset_title = Reset?
+profile.reset_msg = Your whole local profile will be erased (cards, chests, trophies).
+profile.reset_yes = Erase
+profile.reset_done = Profile reset
+stat.trophies = Trophies
+stat.record = Best
+stat.wins_losses = Wins / losses
+stat.win_rate = Win rate
+stat.fusions = Merges
+stat.best_tier = Best tier
+stat.perfects = Perfect drops
+stat.kills = Knockouts
+stat.played = Duels played
+stat.final_score = Final score
+stat.damage = Damage dealt
+
+# ---- leagues
+leagues.intro = Win trophies to climb leagues: the AI casts stronger spells there. You never drop back down a league.
+leagues.ai_level = AI spells lvl {0}
+leagues.crown = Unlocks the crown
+league.new_title = New league!
+league.new_ai = The AI now casts its spells at level {0}.
+league.crown_unlocked = Crown unlocked in Looks!
+league.go = Let's go!
+
+# ---- popups
+rename.title = Your nickname
+rename.hint = 2 to 16 characters
+rename.ok = Confirm
+levelup.title = Level up!
+levelup.msg = You reached level {0}!
+demo.title = Demo duel
+demo.msg = The duel isn't hooked up in this scene yet. Simulate a result to test progression.
+
+# ---- end of match
+end.win = VICTORY!
+end.loss = DEFEAT
+end.reason_top_you = You created the {0}!
+end.reason_top_ai = The AI created the {0}
+end.reason_forfeit = Forfeit
+end.reason_time = Time's up
+end.record = New best!
+end.slots_full = Slots full
+end.again = PLAY AGAIN
+end.menu = MENU
+
+# ---- settings
+settings.title = Settings
+settings.section_language = Language
+settings.section_access = Accessibility
+settings.lang_auto = Automatic ({0})
+settings.lang_pick = Choose a language
+settings.text = Text size
+settings.text.small = Small
+settings.text.normal = Normal
+settings.text.large = Large
+settings.text.xlarge = Extra large
+settings.text_preview = Preview: two twin Gomies merge!
+settings.cv = Color-blind mode
+settings.cv_desc = Adapted team colors, so you can easily tell your team from the AI's.
+settings.cv.off = Off
+settings.cv.protan = Protanopia (red)
+settings.cv.deutan = Deuteranopia (green)
+settings.cv.tritan = Tritanopia (blue)
+settings.you = You
+settings.ai = AI
+settings.motion = Reduce motion
+settings.motion_desc = No bouncing, sliding or pulsing in menus.
+settings.shake = Reduce screen shake
+settings.shake_desc = Steadier camera during impacts and merges.
+settings.haptics = Vibration
+settings.haptics_desc = Haptic feedback for rewards and big moments.
+settings.reset = Restore default settings
+settings.reset_done = Default settings restored
+
+# ---- catalog
+rarity.common = Common
+rarity.rare = Rare
+rarity.epic = Epic
+card.shield.name = Shield
+card.shield.desc = Protective bubble during the drop.
+card.shield.stat = Duration
+card.turbo.name = Turbo
+card.turbo.desc = Speeds up your drop and your steering.
+card.turbo.stat = Duration
+card.magnet.name = Magnet
+card.magnet.desc = Pulls your twin Gomies together to merge.
+card.magnet.stat = Duration
+card.wave.name = Shockwave
+card.wave.desc = A shockwave that pushes back and hurts your opponent.
+card.wave.stat = Damage
+league.prairie = Candy Meadow
+league.lagon = Coral Lagoon
+league.chateau = Jelly Castle
+league.ciel = Sugar Sky
+league.olympe = Gomie Olympus
+chest.free = Free chest
+chest.wood = Wooden chest
+chest.silver = Silver chest
+chest.gold = Gold chest
+chest.magic = Magic chest
+skin.c-gelee = Teal jelly
+skin.c-bleu = Candy blue
+skin.c-rose = Strawberry pink
+skin.c-jaune = Lemon yellow
+skin.c-violet = Grape purple
+skin.c-turquoise = Lagoon turquoise
+skin.c-orange = Blood orange
+skin.a-none = No accessory
+skin.a-antenna = Antenna
+skin.a-hat = Hat
+skin.a-glasses = Glasses
+skin.a-crown = Crown
+skin.a-crown.unlock = Gomie Olympus league
+skin.a-halo = Halo
+price.gems-s = €0.99
+price.gems-m = €4.99
+price.gems-l = €9.99
+quest.play3 = Play 3 duels
+quest.win2 = Win 2 duels
+quest.fuse15 = Make 15 merges
+quest.perfect3 = Land 3 perfect drops
+quest.kill5 = Knock out 5 enemy Gomies
+quest.tier = Create a {0} in a duel
+quest.upgrade1 = Upgrade a card
+quest.chest2 = Open 2 chests
+tier.0 = P'tit Gom
+tier.1 = Gomit
+tier.2 = Gomie
+tier.3 = Gomax
+tier.4 = Goméga
+tier.5 = Gomzilla
+tier.6 = GOMYSSAH
+
+# ---- meta rule errors
+err.coffre_indisponible = Chest unavailable
+err.un_coffre_est_deja_en_cours_d_ouverture = A chest is already unlocking
+err.emplacement_vide = Empty slot
+err.pas_encore_pret = Not ready yet
+err.pas_assez_de_gemmes = Not enough gems
+err.carte_inconnue = Unknown card
+err.niveau_max = Max level
+err.pas_assez_de_cartes = Not enough cards
+err.pas_assez_d_or = Not enough gold
+err.indisponible = Unavailable
+err.deja_possede = Already owned
+err.non_possede = Not owned
+err.deja_achete = Already bought
+err.offre_inconnue = Unknown offer
+err.pseudo_trop_court = Nickname too short
+err.quete_inconnue = Unknown quest
+err.deja_recuperee = Already claimed
+err.quete_pas_terminee = Quest not finished
+err.sauvegarde_impossible_sur_cet_appareil = Can't save on this device

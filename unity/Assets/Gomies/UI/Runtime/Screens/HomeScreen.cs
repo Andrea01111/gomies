@@ -1,4 +1,5 @@
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -35,12 +36,12 @@ namespace Gomies.UI
             _stage.style.minHeight = 380;
 
             // ---- COMBAT
-            var fight = Ui.GoldButton("COMBAT", app.StartMatch, UiTheme.FontXl * 1.15f, IconKind.Swords).WPct(74).SelfCenter().NoShrink();
+            var fight = Ui.GoldButton(Loc.T("home.fight"), app.StartMatch, UiTheme.FontXl * 1.15f, IconKind.Swords).WPct(74).SelfCenter().NoShrink();
             fight.style.paddingTop = 30; fight.style.paddingBottom = 30;
             _aiLevel = Ui.Text("", UiTheme.FontS, UiTheme.TextDim).Mar(14, 0, 10, 0);
 
             // ---- coffre gratuit
-            _free = Ui.GreenButton("Coffre gratuit !", ClaimFree, UiTheme.FontM, IconKind.Gift).WPct(60).SelfCenter().NoShrink().Mar(6, 0, 22, 0);
+            _free = Ui.GreenButton(Loc.T("home.free_chest"), ClaimFree, UiTheme.FontM, IconKind.Gift).WPct(60).SelfCenter().NoShrink().Mar(6, 0, 22, 0);
 
             // ---- emplacements
             _slotsRow = new VisualElement().Row(Justify.SpaceBetween, Align.Stretch).H(310).NoShrink();
@@ -60,7 +61,7 @@ namespace Gomies.UI
             long now = Fmt.NowMs();
             if (now < p.freeChestAt)
             {
-                App.Toast("Prochain coffre gratuit dans " + Fmt.Duration(p.freeChestAt - now));
+                App.Toast(Loc.T("home.next_free_in", Fmt.Duration(p.freeChestAt - now)));
                 return;
             }
             App.Act(MetaActions.ClaimFree, null, res => App.ShowPopup(new ChestReveal(App, res.chest, res.loot)));
@@ -73,19 +74,19 @@ namespace Gomies.UI
             var lc = UiTheme.LeagueColor(league);
             _league.Border(6, lc);
             _leagueIcon.Set(UiTheme.LeagueIcon(league.Id));
-            _leagueName.text = league.Name;
+            _leagueName.text = Names.League(league);
             if (next != null)
             {
                 float t = (p.trophies - league.Min) / (float)(next.Min - league.Min);
                 _leagueBar.Set(t, Fmt.Num(p.trophies) + " / " + Fmt.Num(next.Min));
-                _leagueNext.text = "Prochaine ligue › " + next.Name;
+                _leagueNext.text = Loc.T("home.next_league", Names.League(next));
             }
             else
             {
                 _leagueBar.Set(1f, Fmt.Num(p.trophies));
-                _leagueNext.text = "Ligue maximale atteinte !";
+                _leagueNext.text = Loc.T("home.max_league");
             }
-            _aiLevel.text = "Duel IA · sorts de l'IA niv. " + league.AiLevel + " · tes cartes : +" + Mathf.RoundToInt(Catalog.LevelBonus * 100) + " % par niveau";
+            _aiLevel.text = Loc.T("home.ai_info", league.AiLevel, Loc.Pct(Mathf.RoundToInt(Catalog.LevelBonus * 100)));
             Tick(Fmt.NowMs());
         }
 
@@ -94,7 +95,7 @@ namespace Gomies.UI
             var p = App.Profile;
             if (p == null) return;
             bool freeReady = now >= p.freeChestAt;
-            Ui.SetButtonText(_free, freeReady ? "Coffre gratuit !" : "Coffre gratuit dans " + Fmt.Duration(p.freeChestAt - now));
+            Ui.SetButtonText(_free, freeReady ? Loc.T("home.free_chest") : Loc.T("home.free_chest_in", Fmt.Duration(p.freeChestAt - now)));
             _free.style.opacity = freeReady ? 1f : 0.65f;
             if (freeReady && _freePulse == null) _freePulse = Tween.Pulse(_free, 0.04f, 5f);
             else if (!freeReady && _freePulse != null) { _freePulse.Pause(); _freePulse = null; _free.style.scale = new Scale(Vector3.one); }
@@ -162,28 +163,28 @@ namespace Gomies.UI
                 case Rules.ChestStateKind.Empty:
                     Root.Bg(new Color(0.45f, 0.36f, 0.75f, 0.35f));
                     _top.text = "";
-                    _bottom.text = "Emplacement libre";
+                    _bottom.text = Loc.T("slot.empty");
                     _bottom.style.color = UiTheme.TextDim;
                     break;
                 case Rules.ChestStateKind.Locked:
                     Root.Bg(UiTheme.Slot).Border(6, UiTheme.GoldBottom);
                     _icon.Set(IconKind.Chest, UiTheme.ChestColor(slot.type));
                     _top.text = Fmt.Duration(Rules.ChestDurationMs(slot.type));
-                    _bottom.text = "Déverrouiller";
+                    _bottom.text = Loc.T("slot.unlock");
                     _bottom.style.color = UiTheme.Text;
                     break;
                 case Rules.ChestStateKind.Unlocking:
                     Root.Bg(UiTheme.PanelDark).Border(6, UiTheme.Blue);
                     _icon.Set(IconKind.Chest, UiTheme.ChestColor(slot.type));
-                    _bottom.text = "Ouvrir";
+                    _bottom.text = Loc.T("slot.open");
                     _bottom.style.color = UiTheme.Text;
                     _gems.Show(true);
                     break;
                 case Rules.ChestStateKind.Ready:
                     Root.BgGrad(UiTheme.GreenTop, UiTheme.GreenBottom).Border(6, Color.white);
                     _icon.Set(IconKind.Chest, UiTheme.ChestColor(slot.type));
-                    _top.text = "Prêt !";
-                    _bottom.text = "OUVRIR";
+                    _top.text = Loc.T("slot.ready");
+                    _bottom.text = Loc.T("slot.open_now");
                     _bottom.style.color = UiTheme.Text;
                     _pulse = Tween.Pulse(Root, 0.045f, 5f);
                     break;
@@ -199,7 +200,7 @@ namespace Gomies.UI
             switch (Rules.ChestState(slot, now))
             {
                 case Rules.ChestStateKind.Empty:
-                    _app.Toast("Gagne un duel pour remporter un coffre !");
+                    _app.Toast(Loc.T("slot.win_to_get"));
                     break;
                 case Rules.ChestStateKind.Ready:
                     Open(false);

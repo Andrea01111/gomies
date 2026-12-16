@@ -39,13 +39,16 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
 | `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
 | `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
-| `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, fin de partie | thread interface |
+| `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, réglages, fin de partie | thread interface |
+| `Options/Data` | `Gomies.Options.Data` (C# pur) | traductions (`Loc`, tables par clé, langues, formats), réglages (`PlayerOptions`, `OptionsRules`) | thread traductions |
+| `Options/Runtime` | `Gomies.Options` | `OptionsStore` : réglages de l'appareil (PlayerPrefs), langue de l'appareil, tables chargées depuis `Resources/GomiesLang` | thread traductions |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
 Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
 et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
+`Gomies.Options.Data` (C# pur, ne dépend que de `Core.Data`) peut être référencé par n'importe quel module qui affiche du texte (comme `Core.Data`).
 
 ## Interfaces communes (`Gomies.Core`)
 
@@ -85,6 +88,11 @@ Les modules de gameplay les émettent sans dépendre de l'audio.
 
 - `IMatchLauncher` (implémenté par le futur flux de match, `Services.Register<IMatchLauncher>(this)`) : `StartMatch()`, `QuitToMenu()`.
   L'interface l'appelle depuis COMBAT, REJOUER et MENU. Fin de partie attendue : `GameEvents.RaiseMatchEnded(result)` puis `RaisePhaseChanged(MatchPhase.End)`.
+
+- `IPlayerOptions` (implémenté par `Gomies.Options`, `Core/Runtime/OptionsContracts.cs`) : langue, taille du texte, mode daltonien,
+  animations / secousses réduites, vibrations. Les modules lisent `Accessibility` (valeurs par défaut sans Options) :
+  `Accessibility.ShakeScale` (déjà appliqué par `CameraRig.AddShake`), `Accessibility.ReduceMotion`, `Accessibility.Haptic()`,
+  `Palette.You` / `Palette.Ai` (suivent le mode daltonien, `OwnerColors` dans `Core.Data`).
 
 ### Couches physiques (`Layers`)
 `6 Gomie`, `7 ArenaFloor`, `8 Tube`, `9 Obstacle`, `10 Platform`, `11 Trigger`. Utiliser les constantes, jamais de chaînes.
@@ -252,6 +260,58 @@ L'entraînement ne fait progresser ni récompenses ni quêtes.
 3. Console sans erreur. Si l'aperçu 3D apparaît sur fond noir : vérifier que la caméra `PreviewCamera` a bien HDR désactivé
    (le fond doit rester transparent) ; s'il est vide : `ModelLibrary` non actif (étape 5 du Setup).
 4. Test Runner > EditMode : `Gomies.Meta.Tests` (dont `QuestsTests`) au vert.
+
+## Traductions et réglages (`Gomies.Options`)
+
+Français = langue de base (toutes les clés), anglais et espagnol complets. Les textes vivent dans
+`Assets/Gomies/Options/Resources/GomiesLang/<code>.txt`, une entrée `clé = valeur` par ligne :
+
+```
+home.fight = COMBAT
+profile.sub = Niveau {0} · {1}          # {0}, {1}… = paramètres (entiers formatés selon la langue)
+card.missing.one = Il te manque {0} carte : ouvre des coffres !
+card.missing.other = Il te manque {0} cartes : ouvre des coffres !
+```
+
+```csharp
+using Gomies.Options;
+Loc.T("home.fight");                       // texte de la langue courante, sinon français, sinon la clé (visible = clé manquante)
+Loc.T("profile.sub", p.level, leagueName); // paramètres
+Loc.P("card.missing", n);                  // pluriel (.one / .other ; en français 0 et 1 sont au singulier)
+Loc.Num(12345); Loc.Duration(ms); Loc.Ago(at, now); Loc.Pct(6); Loc.Dec(3.5, 1); // « 12 345 », « 2 h 05 »… selon la langue
+Loc.Error(res.error);                      // erreurs des règles (en français dans Meta.Data) → clé err.<slug>
+```
+
+- **Langue de l'appareil** : par défaut « Automatique » (`Application.systemLanguage`, puis la culture) ; langue non disponible → anglais.
+  Le joueur choisit dans **Profil › Langue** (raccourci) ou **Profil › Réglages**. Choix et réglages : PlayerPrefs `gomies.options.v1` (par appareil).
+- **Catalogue de la méta** : `Meta.Data` garde ses noms français ; l'interface les traduit par identifiant
+  (`card.<id>.name|desc|stat`, `league.<id>`, `chest.<id>`, `skin.<id>`, `quest.<id>`, `rarity.<r>`, `tier.<i>`, `price.<offre>`) via `UI/Runtime/Kit/Names.cs`.
+- **Ajouter une langue** : copier `fr.txt` en `<code>.txt` et traduire ; ajouter une ligne dans `Options/Data/Languages.cs`
+  (nom affiché, règle de pluriel, séparateurs, noms reconnus pour l'appareil) ; `python3 unity/tools/gen_meta.py`. Les tests signalent
+  toute clé manquante, en trop ou dont les paramètres `{n}` diffèrent du français.
+- **Ajouter un texte** : la clé dans les 3 fichiers (les tests échouent sinon), puis `Loc.T("ma.cle")` dans le code.
+  Changer un nom dans `Catalog.cs` demande de changer aussi `fr.txt` (test `BaseTableMatchesCatalogFrench`).
+
+**Accessibilité** (Profil › Réglages) :
+
+| Réglage | Effet |
+|---|---|
+| Taille du texte (petit 0,9 / normal / grand 1,15 / très grand 1,3) | `UiTheme.TextScale`, appliqué à chaque `Ui.Text` ; l'interface se reconstruit |
+| Mode daltonien (protanopie, deutéranopie, tritanopie) | couleurs des camps : bleu / orange (rouge-vert) ou turquoise / rouge (bleu-jaune) ; testé par simulation (Machado 2009) : écart ΔE toi/IA ≈ 125 au lieu de ≈ 28 |
+| Réduire les animations | `Tween` : plus de rebond, glissement, tremblement ni pulsation ; aperçu 3D sans saut ni pirouette |
+| Réduire les secousses | `CameraRig.AddShake` × 0,2 |
+| Vibrations | `Accessibility.Haptic()` (Android / iOS) : coffres, niveau, ligue, fin de partie, amélioration, quête ; désactivable |
+
+Les modules de gameplay (chute, arène, Match, Feedback) appellent `Accessibility.Haptic()` sur leurs moments forts
+et testent `Accessibility.ReduceMotion` pour leurs effets d'écran. Leurs textes (HUD de #13, etc.) passent à `Loc.T` au merge.
+
+### Valider dans l'éditeur
+
+1. Test Runner > EditMode : `Gomies.Options.Tests` (tables complètes, pluriels, formats, langue de l'appareil, réglages, daltonisme) au vert.
+2. Play sur `Main.unity` : Profil › Langue › English / Español : toute l'interface change (onglets, coffres, boutique, quêtes, fin de partie).
+   « Automatique » affiche la langue détectée. Relancer : le choix est conservé.
+3. Profil › Réglages : Taille du texte « Très grand » (textes plus gros partout, retour à la ligne correct) ; Mode daltonien (pastilles Toi / IA
+   et anneau de l'aperçu 3D changent) ; Réduire les animations (changement d'onglet sans glissement, coffres sans tremblement).
 
 ## Partie complète (intégration des modules)
 

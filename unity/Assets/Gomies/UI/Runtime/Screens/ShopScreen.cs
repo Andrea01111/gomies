@@ -1,4 +1,5 @@
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -16,30 +17,30 @@ namespace Gomies.UI
             _scroll = Ui.Scroll();
             Root.Add(_scroll);
 
-            var notice = Ui.Text("Boutique fictive · aperçu du test fermé · aucun paiement réel", UiTheme.FontS)
+            var notice = Ui.Text(Loc.T("shop.notice"), UiTheme.FontS)
                 .Bg(new Color(1f, 0.9f, 0.4f, 0.22f)).Border(4, new Color(1f, 0.85f, 0.3f, 0.8f)).Radius(30).Pad(16, 24).Mar(0, 0, 30, 0);
             _scroll.Add(notice);
 
             var head = new VisualElement().Row(Justify.SpaceBetween).Mar(0, 10, 16, 10);
             _renew = Ui.Text("", UiTheme.FontS, UiTheme.TextDim);
-            head.With(Ui.Title("Offres du jour"), _renew);
+            head.With(Ui.Title(Loc.T("shop.daily")), _renew);
             _scroll.Add(head);
             _daily = new VisualElement().Row().Wrap().Mar(0, 0, 30, 0);
             _scroll.Add(_daily);
 
-            _scroll.Add(Ui.Title("Coffres").Mar(10, 0, 16, 10));
+            _scroll.Add(Ui.Title(Loc.T("shop.chests")).Mar(10, 0, 16, 10));
             _chests = new VisualElement().Row().Wrap().Mar(0, 0, 30, 0);
             _scroll.Add(_chests);
 
-            _scroll.Add(Ui.Title("Or").Mar(10, 0, 16, 10));
+            _scroll.Add(Ui.Title(Loc.T("shop.gold")).Mar(10, 0, 16, 10));
             _gold = new VisualElement().Row().Wrap().Mar(0, 0, 30, 0);
             _scroll.Add(_gold);
 
-            _scroll.Add(Ui.Title("Gemmes").Mar(10, 0, 16, 10));
+            _scroll.Add(Ui.Title(Loc.T("shop.gems")).Mar(10, 0, 16, 10));
             _gems = new VisualElement().Row().Wrap().Mar(0, 0, 30, 0);
             _scroll.Add(_gems);
 
-            _skinsTitle = Ui.Title("Apparence").Mar(10, 0, 16, 10);
+            _skinsTitle = Ui.Title(Loc.T("shop.look")).Mar(10, 0, 16, 10);
             _scroll.Add(_skinsTitle);
             _skins = new VisualElement().Row().Wrap();
             _scroll.Add(_skins);
@@ -66,23 +67,23 @@ namespace Gomies.UI
                 int index = i;
                 var t = Tile(UiTheme.RarityColor(card.Rarity));
                 t.Add(new Icon(UiTheme.CardIcon(card.Id), 130));
-                t.Add(Ui.Text(card.Name + " ×" + o.qty, UiTheme.FontM).Mar(12, 0, 12, 0));
+                t.Add(Ui.Text(Names.Card(card) + " ×" + Fmt.Num(o.qty), UiTheme.FontM).Mar(12, 0, 12, 0));
                 if (o.bought)
                 {
-                    t.Add(new VisualElement().Row(Justify.Center).With(new Icon(IconKind.Check, 50), Ui.Text("Acheté", UiTheme.FontS, UiTheme.TextDim).Mar(0, 0, 0, 8)));
+                    t.Add(new VisualElement().Row(Justify.Center).With(new Icon(IconKind.Check, 50), Ui.Text(Loc.T("shop.bought"), UiTheme.FontS, UiTheme.TextDim).Mar(0, 0, 0, 8)));
                     t.style.opacity = 0.6f;
                 }
                 else if (o.price == 0)
                 {
-                    t.Add(Ui.Price("GRATUIT", IconKind.None, UiTheme.FontS));
+                    t.Add(Ui.Price(Loc.T("shop.free"), IconKind.None, UiTheme.FontS));
                     Tween.Pulse(t, 0.03f, 4f);
-                    t.Tap(() => App.Act(MetaActions.BuyDaily, new ActionArgs { index = index }, _ => App.Toast("Cadeau du jour récupéré !")));
+                    t.Tap(() => App.Act(MetaActions.BuyDaily, new ActionArgs { index = index }, _ => App.Toast(Loc.T("shop.gift_claimed"))));
                 }
                 else
                 {
                     t.Add(Ui.Price(Fmt.Num(o.price), IconKind.Coin, UiTheme.FontS));
-                    t.Tap(() => App.ShowPopup(Popups.Confirm(App, card.Name + " ×" + o.qty, "Acheter ces cartes pour " + Fmt.Num(o.price) + " or ?",
-                        Fmt.Num(o.price), IconKind.Coin, () => App.Act(MetaActions.BuyDaily, new ActionArgs { index = index }, _ => App.Toast("Cartes ajoutées à ta collection !")))));
+                    t.Tap(() => App.ShowPopup(Popups.Confirm(App, Names.Card(card) + " ×" + Fmt.Num(o.qty), Loc.T("shop.buy_cards", o.price),
+                        Fmt.Num(o.price), IconKind.Coin, () => App.Act(MetaActions.BuyDaily, new ActionArgs { index = index }, _ => App.Toast(Loc.T("shop.cards_added"))))));
                 }
                 _daily.Add(t);
             }
@@ -95,10 +96,10 @@ namespace Gomies.UI
                 var offer = c;
                 var t = Tile(UiTheme.ChestColor(def.Id));
                 t.Add(new Icon(IconKind.Chest, 170, UiTheme.ChestColor(def.Id)));
-                t.Add(Ui.Text(def.Name, UiTheme.FontM).Mar(10, 0, 6, 0));
-                t.Add(Ui.Text("×" + def.Cards + " cartes", UiTheme.FontXs, UiTheme.TextDim).Mar(0, 0, 10, 0));
+                t.Add(Ui.Text(Names.Chest(def.Id), UiTheme.FontM).Mar(10, 0, 6, 0));
+                t.Add(Ui.Text(Loc.P("shop.chest_cards", def.Cards), UiTheme.FontXs, UiTheme.TextDim).Mar(0, 0, 10, 0));
                 t.Add(Ui.Price(Fmt.Num(c.Price), UiTheme.CurrencyIcon(c.Currency), UiTheme.FontS));
-                t.Tap(() => App.ShowPopup(Popups.Confirm(App, def.Name, "Ouvrir ce coffre tout de suite pour " + offer.Price + " gemmes ?",
+                t.Tap(() => App.ShowPopup(Popups.Confirm(App, Names.Chest(def.Id), Loc.T("shop.open_chest", offer.Price),
                     Fmt.Num(offer.Price), IconKind.Gem,
                     () => App.Act(MetaActions.BuyOffer, new ActionArgs { offerId = offer.Id }, res => App.ShowPopup(new ChestReveal(App, res.chest, res.loot))))));
                 _chests.Add(t);
@@ -117,7 +118,7 @@ namespace Gomies.UI
                 t.Add(coins);
                 t.Add(Ui.Text(Fmt.Num(g.Qty), UiTheme.FontL, UiTheme.Gold).Mar(8, 0, 10, 0));
                 t.Add(Ui.Price(Fmt.Num(g.Price), IconKind.Gem, UiTheme.FontS));
-                t.Tap(() => App.ShowPopup(Popups.Confirm(App, Fmt.Num(offer.Qty) + " or", "Échanger " + offer.Price + " gemmes contre " + Fmt.Num(offer.Qty) + " or ?",
+                t.Tap(() => App.ShowPopup(Popups.Confirm(App, Loc.T("shop.gold_qty", offer.Qty), Loc.T("shop.trade", offer.Price, offer.Qty),
                     Fmt.Num(offer.Price), IconKind.Gem, () => App.Act(MetaActions.BuyOffer, new ActionArgs { offerId = offer.Id }))));
                 _gold.Add(t);
             }
@@ -131,9 +132,9 @@ namespace Gomies.UI
                 t.style.minHeight = 280;
                 t.Add(new Icon(IconKind.Gem, 120));
                 t.Add(Ui.Text(Fmt.Num(g.Qty), UiTheme.FontL).Mar(6, 0, 8, 0));
-                t.Add(Ui.Text(g.Label, UiTheme.FontXs, UiTheme.TextDim));
-                t.Add(Ui.Text("démo : gratuit", UiTheme.FontXs, UiTheme.Green));
-                t.Tap(() => App.Act(MetaActions.BuyOffer, new ActionArgs { offerId = offer.Id }, _ => App.Toast("Achat fictif : +" + offer.Qty + " gemmes")));
+                t.Add(Ui.Text(Names.GemsPrice(g), UiTheme.FontXs, UiTheme.TextDim));
+                t.Add(Ui.Text(Loc.T("shop.demo_free"), UiTheme.FontXs, UiTheme.Green));
+                t.Tap(() => App.Act(MetaActions.BuyOffer, new ActionArgs { offerId = offer.Id }, _ => App.Toast(Loc.T("shop.fake_buy", offer.Qty))));
                 _gems.Add(t);
             }
 
@@ -152,7 +153,7 @@ namespace Gomies.UI
 
         public override void Tick(long now)
         {
-            _renew.text = "renouvelées dans " + Fmt.Duration(Fmt.MsToUtcMidnight(now));
+            _renew.text = Loc.T("shop.renew", Fmt.Duration(Fmt.MsToUtcMidnight(now)));
         }
 
         public override void OnReselect() => _scroll.scrollOffset = Vector2.zero;

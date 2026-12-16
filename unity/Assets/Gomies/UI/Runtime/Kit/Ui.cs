@@ -139,6 +139,7 @@ namespace Gomies.UI
         public static Label Text(string text, float size, Color? color = null, bool outline = true, TextAnchor align = TextAnchor.MiddleCenter)
         {
             var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            size *= UiTheme.TextScale;
             l.style.fontSize = size;
             l.style.color = color ?? UiTheme.Text;
             l.style.unityTextAlign = align;

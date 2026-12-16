@@ -1,0 +1,291 @@
+# Gomies : textes en français (langue de base : toutes les clés sont ici).
+# Format : clé = valeur. {0}, {1}… = paramètres. Pluriels : clé.one / clé.other.
+# Ajouter une langue : copier ce fichier en <code>.txt, traduire les valeurs,
+# ajouter la langue dans Options/Data/Languages.cs. Voir unity/README.md, « Traductions ».
+
+app.name = Gomies
+
+# ---- formats
+fmt.pct = {0} %
+time.s = {0} s
+time.min = {0} min
+time.min_s = {0} min {1}
+time.h_min = {0} h {1}
+time.d_h = {0} j {1} h
+ago.now = à l'instant
+ago.min = il y a {0} min
+ago.h = il y a {0} h
+ago.d = il y a {0} j
+
+# ---- commun
+common.loading = Chargement…
+common.cancel = Annuler
+common.great = Super !
+common.max = MAX
+common.level = Niveau {0}
+common.level_short = Niv. {0}
+common.gold = Or
+common.gems = Gemmes
+common.xp = XP
+common.reward_xp = +{0} XP
+common.action_failed = Action impossible
+common.profile_unavailable = Profil indisponible : {0}
+common.chest = Coffre
+result.win = Victoire
+result.loss = Défaite
+
+# ---- barre d'onglets
+nav.shop = Boutique
+nav.collection = Collection
+nav.home = Combat
+nav.quests = Quêtes
+nav.profile = Profil
+
+# ---- accueil
+home.fight = COMBAT
+home.free_chest = Coffre gratuit !
+home.free_chest_in = Coffre gratuit dans {0}
+home.next_free_in = Prochain coffre gratuit dans {0}
+home.next_league = Prochaine ligue › {0}
+home.max_league = Ligue maximale atteinte !
+home.ai_info = Duel IA · sorts de l'IA niv. {0} · tes cartes : +{1} par niveau
+home.duel_not_wired = Le duel n'est pas encore branché
+home.slots_full = Emplacements pleins : coffre de victoire perdu
+slot.empty = Emplacement libre
+slot.unlock = Déverrouiller
+slot.open = Ouvrir
+slot.ready = Prêt !
+slot.open_now = OUVRIR
+slot.win_to_get = Gagne un duel pour remporter un coffre !
+
+# ---- coffres
+chest.duration = Durée d'ouverture : {0}
+chest.open_for = Ouvrir · {0}
+reveal.tap_open = Touche pour ouvrir
+reveal.tap_continue = Touche pour continuer
+reveal.more.one = Encore {0} · touche pour continuer
+reveal.more.other = Encore {0} · touche pour continuer
+reveal.summary = Contenu du coffre
+reveal.can_upgrade = Amélioration possible !
+
+# ---- cartes
+card.bonus = Bonus en duel : +{0}
+card.stat_line = {0} : {1}
+card.max_level = Niveau maximum atteint !
+card.progress.one = {1} / {0} carte
+card.progress.other = {1} / {0} cartes
+card.upgrade = Améliorer · {0}
+card.account_xp = +{0} XP de compte
+card.missing.one = Il te manque {0} carte : ouvre des coffres !
+card.missing.other = Il te manque {0} cartes : ouvre des coffres !
+
+# ---- collection
+collection.deck = Ton deck de sorts
+collection.deck_info = Chaque niveau = +{0} de puissance en duel. Améliore avec des cartes + de l'or.
+collection.look = Apparence
+collection.colors = Couleurs
+collection.accessories = Accessoires
+skin.equipped = Équipé
+skin.equip = Équiper
+skin.unlocks_in = Se débloque en {0}
+skin.buy_gold = Acheter cette apparence pour {0} or ?
+skin.buy_gems = Acheter cette apparence pour {0} gemmes ?
+skin.unlocked = {0} débloqué !
+
+# ---- boutique
+shop.notice = Boutique fictive · aperçu du test fermé · aucun paiement réel
+shop.daily = Offres du jour
+shop.renew = renouvelées dans {0}
+shop.chests = Coffres
+shop.gold = Or
+shop.gems = Gemmes
+shop.look = Apparence
+shop.bought = Acheté
+shop.free = GRATUIT
+shop.gift_claimed = Cadeau du jour récupéré !
+shop.buy_cards = Acheter ces cartes pour {0} or ?
+shop.cards_added = Cartes ajoutées à ta collection !
+shop.chest_cards.one = ×{0} carte
+shop.chest_cards.other = ×{0} cartes
+shop.open_chest = Ouvrir ce coffre tout de suite pour {0} gemmes ?
+shop.gold_qty = {0} or
+shop.trade = Échanger {0} gemmes contre {1} or ?
+shop.demo_free = démo : gratuit
+shop.fake_buy = Achat fictif : +{0} gemmes
+
+# ---- quêtes
+quests.title = Quêtes du jour
+quests.renew = nouvelles dans {0}
+quests.intro = Joue, fusionne, améliore : chaque quête rapporte de l'or, des gemmes et de l'XP de compte.
+quests.none = Les quêtes arrivent au prochain lancement.
+quests.bonus_done = Bonus du jour récupéré !
+quests.bonus_goal = Termine les {0} quêtes : +{1} gemmes
+quests.claim = Récupérer
+quests.done = Quête terminée !
+quests.bonus_unlocked = Bonus du jour débloqué !
+
+# ---- profil
+profile.local_notice = Compte local (démo) · la synchro en ligne arrivera avec le duel en ligne
+profile.sub = Niveau {0} · {1}
+profile.id = ID {0}
+profile.leagues = Chemin des ligues
+profile.history = Derniers duels
+profile.no_history = Aucun duel pour l'instant : à toi de jouer !
+profile.language = Langue
+profile.settings = Réglages
+profile.reset = Réinitialiser le profil (démo)
+profile.reset_title = Réinitialiser ?
+profile.reset_msg = Tout le profil local sera effacé (cartes, coffres, trophées).
+profile.reset_yes = Effacer
+profile.reset_done = Profil réinitialisé
+stat.trophies = Trophées
+stat.record = Record
+stat.wins_losses = Victoires / défaites
+stat.win_rate = Taux de victoire
+stat.fusions = Fusions
+stat.best_tier = Meilleur palier
+stat.perfects = Chutes parfaites
+stat.kills = Éliminations
+stat.played = Duels joués
+stat.final_score = Score final
+stat.damage = Dégâts infligés
+
+# ---- ligues
+leagues.intro = Gagne des trophées pour monter de ligue : l'IA y lance ses sorts plus fort. On ne redescend jamais de ligue.
+leagues.ai_level = Sorts de l'IA niv. {0}
+leagues.crown = Débloque la couronne
+league.new_title = Nouvelle ligue !
+league.new_ai = L'IA lance maintenant ses sorts au niveau {0}.
+league.crown_unlocked = Couronne débloquée dans l'Apparence !
+league.go = En avant !
+
+# ---- fenêtres
+rename.title = Ton pseudo
+rename.hint = 2 à 16 caractères
+rename.ok = Valider
+levelup.title = Niveau supérieur !
+levelup.msg = Tu passes au niveau {0} !
+demo.title = Duel de démonstration
+demo.msg = Le duel n'est pas encore branché dans cette scène. Simule un résultat pour tester la progression.
+
+# ---- fin de partie
+end.win = VICTOIRE !
+end.loss = DÉFAITE
+end.reason_top_you = Tu as créé le {0} !
+end.reason_top_ai = L'IA a créé le {0}
+end.reason_forfeit = Abandon
+end.reason_time = Fin du temps
+end.record = Record !
+end.slots_full = Emplacements pleins
+end.again = REJOUER
+end.menu = MENU
+
+# ---- réglages
+settings.title = Réglages
+settings.section_language = Langue
+settings.section_access = Accessibilité
+settings.lang_auto = Automatique ({0})
+settings.lang_pick = Choisir la langue
+settings.text = Taille du texte
+settings.text.small = Petit
+settings.text.normal = Normal
+settings.text.large = Grand
+settings.text.xlarge = Très grand
+settings.text_preview = Aperçu : deux Gomies jumeaux fusionnent !
+settings.cv = Mode daltonien
+settings.cv_desc = Couleurs des camps adaptées, pour bien distinguer ton équipe de celle de l'IA.
+settings.cv.off = Désactivé
+settings.cv.protan = Protanopie (rouge)
+settings.cv.deutan = Deutéranopie (vert)
+settings.cv.tritan = Tritanopie (bleu)
+settings.you = Toi
+settings.ai = IA
+settings.motion = Réduire les animations
+settings.motion_desc = Pas de rebonds, glissements ni pulsations dans les menus.
+settings.shake = Réduire les secousses
+settings.shake_desc = Caméra plus stable pendant les chocs et les fusions.
+settings.haptics = Vibrations
+settings.haptics_desc = Retour haptique pour les récompenses et les moments forts.
+settings.reset = Rétablir les réglages par défaut
+settings.reset_done = Réglages par défaut rétablis
+
+# ---- catalogue (les textes de Meta/Data/Catalog.cs, par identifiant)
+rarity.common = Commune
+rarity.rare = Rare
+rarity.epic = Épique
+card.shield.name = Bouclier
+card.shield.desc = Bulle protectrice pendant la chute.
+card.shield.stat = Durée
+card.turbo.name = Turbo
+card.turbo.desc = Accélère ta chute et ton pilotage.
+card.turbo.stat = Durée
+card.magnet.name = Aimant
+card.magnet.desc = Attire tes Gomies jumeaux pour fusionner.
+card.magnet.stat = Durée
+card.wave.name = Onde
+card.wave.desc = Onde de choc qui repousse et blesse l'adversaire.
+card.wave.stat = Dégâts
+league.prairie = Prairie Bonbon
+league.lagon = Lagon Corail
+league.chateau = Château Gélatine
+league.ciel = Ciel Sucré
+league.olympe = Olympe Gomie
+chest.free = Coffre gratuit
+chest.wood = Coffre en bois
+chest.silver = Coffre d'argent
+chest.gold = Coffre d'or
+chest.magic = Coffre magique
+skin.c-gelee = Gelée turquoise
+skin.c-bleu = Bleu bonbon
+skin.c-rose = Rose fraise
+skin.c-jaune = Jaune citron
+skin.c-violet = Violet raisin
+skin.c-turquoise = Turquoise lagon
+skin.c-orange = Orange sanguine
+skin.a-none = Sans accessoire
+skin.a-antenna = Antenne
+skin.a-hat = Chapeau
+skin.a-glasses = Lunettes
+skin.a-crown = Couronne
+skin.a-crown.unlock = Ligue Olympe Gomie
+skin.a-halo = Auréole
+price.gems-s = 0,99 €
+price.gems-m = 4,99 €
+price.gems-l = 9,99 €
+quest.play3 = Joue 3 duels
+quest.win2 = Gagne 2 duels
+quest.fuse15 = Réalise 15 fusions
+quest.perfect3 = Réussis 3 chutes parfaites
+quest.kill5 = Élimine 5 Gomies adverses
+quest.tier = Crée un {0} en duel
+quest.upgrade1 = Améliore une carte
+quest.chest2 = Ouvre 2 coffres
+# paliers : noms propres, gardés tels quels par défaut
+tier.0 = P'tit Gom
+tier.1 = Gomit
+tier.2 = Gomie
+tier.3 = Gomax
+tier.4 = Goméga
+tier.5 = Gomzilla
+tier.6 = GOMYSSAH
+
+# ---- erreurs des règles de la méta (clé = err. + message français simplifié, voir Loc.Error)
+err.coffre_indisponible = Coffre indisponible
+err.un_coffre_est_deja_en_cours_d_ouverture = Un coffre est déjà en cours d’ouverture
+err.emplacement_vide = Emplacement vide
+err.pas_encore_pret = Pas encore prêt
+err.pas_assez_de_gemmes = Pas assez de gemmes
+err.carte_inconnue = Carte inconnue
+err.niveau_max = Niveau max
+err.pas_assez_de_cartes = Pas assez de cartes
+err.pas_assez_d_or = Pas assez d’or
+err.indisponible = Indisponible
+err.deja_possede = Déjà possédé
+err.non_possede = Non possédé
+err.deja_achete = Déjà acheté
+err.offre_inconnue = Offre inconnue
+err.pseudo_trop_court = Pseudo trop court
+err.quete_inconnue = Quête inconnue
+err.deja_recuperee = Déjà récupérée
+err.quete_pas_terminee = Quête pas terminée
+err.sauvegarde_impossible_sur_cet_appareil = Sauvegarde impossible sur cet appareil
