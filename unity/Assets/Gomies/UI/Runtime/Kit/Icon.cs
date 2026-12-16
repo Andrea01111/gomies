@@ -16,6 +16,7 @@ namespace Gomies.UI
         Candy, Coral, Castle, Balloon, Crown,
         Antenna, Hat, Glasses, Halo, NoAccessory,
         Gear, Globe, Eye, Text,
+        Share,
     }
 
     /// <summary>
@@ -516,6 +517,13 @@ namespace Gomies.UI
                     d.Poly(H(0xFF8CC2), 66, 26, 74, 18, 86, 30, 78, 38);
                     d.Poly(H(0xF7E7C6), 22, 70, 34, 82, 16, 88);
                     d.Poly(Ink, 16, 88, 20, 78, 26, 84);
+                    break;
+
+                case IconKind.Share: // trois nœuds reliés (partage)
+                    d.Line(tint, 9, 70, 24, 30, 50, 70, 76);
+                    d.Circle(30, 50, 15, tint);
+                    d.Circle(70, 24, 15, tint);
+                    d.Circle(70, 76, 15, tint);
                     break;
 
                 case IconKind.Close:

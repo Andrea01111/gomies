@@ -126,6 +126,7 @@ profile.local_notice = Local account (demo) · online sync will come with online
 profile.sub = Level {0} · {1}
 profile.id = ID {0}
 profile.leagues = League road
+profile.referral = Referral: invite your friends
 profile.history = Recent duels
 profile.no_history = No duels yet: your turn to play!
 profile.language = Language

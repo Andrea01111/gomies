@@ -42,6 +42,8 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, réglages, fin de partie | thread interface |
 | `Options/Data` | `Gomies.Options.Data` (C# pur) | traductions (`Loc`, tables par clé, langues, formats), réglages (`PlayerOptions`, `OptionsRules`) | thread traductions |
 | `Options/Runtime` | `Gomies.Options` | `OptionsStore` : réglages de l'appareil (PlayerPrefs), langue de l'appareil, tables chargées depuis `Resources/GomiesLang` | thread traductions |
+| `Clips` (+ `Clips/Core` C# pur) | `Gomies.Clips`, `Gomies.Clips.Core` (+ `Gomies.Clips.Editor`) | clips verticaux des meilleurs moments : capture, montage, MP4 / GIF, partage natif (plugins Android / iOS) | thread clips |
+| `Referral` (+ `Referral/Core` C# pur) | `Gomies.Referral`, `Gomies.Referral.Core` (+ `Gomies.Referral.Editor`) | parrainage : codes, backend simulé / serveur, liens d'invitation (règles dans `Meta/Data/Referrals.cs`) | thread clips |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
@@ -312,6 +314,40 @@ et testent `Accessibility.ReduceMotion` pour leurs effets d'écran. Leurs textes
    « Automatique » affiche la langue détectée. Relancer : le choix est conservé.
 3. Profil › Réglages : Taille du texte « Très grand » (textes plus gros partout, retour à la ligne correct) ; Mode daltonien (pastilles Toi / IA
    et anneau de l'aperçu 3D changent) ; Réduire les animations (changement d'onglet sans glissement, coffres sans tremblement).
+
+## Clips de partage et parrainage (`Gomies.Clips`, `Gomies.Referral`)
+
+Contrats dans `Core/Data/ShareContracts.cs` (C# pur, pour que les cœurs purs les implémentent) :
+`IClipRecorder` (enregistré par Clips), `IClipCapture` (source d'images), `IShareSheet` (feuille de partage système),
+`IReferralService` (enregistré par Referral). L'UI et le match n'utilisent que ces contrats via `Services`.
+
+- **Clips** : l'objet `GomiesClips` se crée tout seul. `PhaseChanged(Deck)` lance la capture de l'écran final (jeu + HUD),
+  recadrée au centre en **9:16** (288x512, 15 i/s), stockée en index 8 bits (palette fixe, mémoire plafonnée à 48 Mo : 12 s de tampon + les moments forts).
+  Moments forts notés seuls : fusions du joueur (score croissant avec le palier, GOMYSSAH en tête), éliminations, remontada
+  (`ScoreAdded`), chute parfaite (`FallMatchParticipant`), victoire / défaite. Les moments rapprochés forment un combo.
+  Le montage garde les meilleurs plans (15 s max, ordre chronologique) + bandeau du moment, filigrane, carte de fin avec le code de parrainage.
+  Export : MP4 H.264 (Android MediaCodec, iOS AVAssetWriter, éditeur Windows/macOS MediaEncoder) sinon GIF (C# pur, partout).
+  Partage : Android `Intent.createChooser` + `GomiesClipProvider` (ajouté au manifeste au build), iOS `UIActivityViewController`,
+  ordinateur : texte copié + dossier du clip ouvert. Réglages facultatifs : `Resources/GomiesClips.asset` (Create > Gomies > Clips).
+- **Parrainage** : code de 8 symboles par compte (`ABCD-EFGH`, sans 0/O/1/I, clé de contrôle). Le filleul le saisit dans les 7 jours :
+  30 gemmes, 200 or et un coffre d'argent. Le parrain gagne 20 gemmes + 100 or par ami arrivé au niveau 3 (20 amis max) et des coffres
+  à 1 / 3 / 5 / 10 amis (argent, or, magique, magique + 100 gemmes). Actions méta `redeemReferral`, `claimReferral`, `referralQualified`.
+  Backend simulé par défaut (persisté dans PlayerPrefs, joueurs de démo **GXKT-WQRJ** et **RCZS-ADT3**) ;
+  `Resources/GomiesReferral.asset` avec une URL bascule sur `RemoteReferralBackend` (contrat HTTP dans `ReferralRuntime.cs`).
+  Liens `https://gomies.app/i/<CODE>` (domaine provisoire) : le code est pré-rempli via `Application.deepLinkActivated`.
+
+### Valider dans l'éditeur
+
+1. **Gomies > Clips > Clip de test (capture simulée)** : la console donne un MP4 (Windows/macOS) et un GIF verticaux ; le dossier s'ouvre.
+   Vérifier : bonbons qui rebondissent, filigrane GOMIES, bandeau « Fusion en Goméga ! », carte de fin dorée.
+2. Play sur `Main.unity`, jouer une partie : à l'écran de fin, **PARTAGER LE CLIP** → bouton « MONTAGE xx % » puis dossier ouvert
+   et texte copié. Si l'image est à l'envers : `GomiesClips.asset` > Flip = Always (ou Never).
+3. Profil > **Parrainage** : saisir `GXKT-WQRJ` → toast de bienvenue. **Gomies > Parrainage > Simuler un ami confirmé** puis rouvrir :
+   « Réclamer (2) » → gemmes + coffre d'argent.
+4. Test Runner > EditMode : `Gomies.Clips.Tests`, `Gomies.Referral.Tests`, `Gomies.Meta.Tests` au vert.
+
+À faire sur appareil (non vérifiable sans éditeur) : MP4 natif et feuille de partage sur un Android et un iPhone réels ;
+intent-filter Android et domaines associés iOS pour ouvrir les liens d'invitation dans le jeu ; vrai domaine des liens.
 
 ## Partie complète (intégration des modules)
 

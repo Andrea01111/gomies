@@ -1,0 +1,14 @@
+{
+  "name": "Gomies.Referral.Editor",
+  "rootNamespace": "Gomies.Referral.Editor",
+  "references": [ "Gomies.Core.Data", "Gomies.Core", "Gomies.Meta.Data", "Gomies.Referral.Core", "Gomies.Referral" ],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

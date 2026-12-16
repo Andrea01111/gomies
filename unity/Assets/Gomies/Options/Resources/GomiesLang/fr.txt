@@ -129,6 +129,7 @@ profile.local_notice = Compte local (démo) · la synchro en ligne arrivera avec
 profile.sub = Niveau {0} · {1}
 profile.id = ID {0}
 profile.leagues = Chemin des ligues
+profile.referral = Parrainage : invite tes amis
 profile.history = Derniers duels
 profile.no_history = Aucun duel pour l'instant : à toi de jouer !
 profile.language = Langue

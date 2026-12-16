@@ -49,7 +49,8 @@ namespace Gomies.UI
             prefs.With(_lang, Ui.BlueButton(Loc.T("profile.settings"), () => app.OpenPage(new SettingsPage(app)), UiTheme.FontM, IconKind.Gear).Grow());
             _scroll.Add(prefs);
 
-            _scroll.Add(Ui.BlueButton(Loc.T("profile.leagues"), () => app.OpenPage(new LeaguesPage(app)), UiTheme.FontL, IconKind.Trophy).Mar(30, 0, 30, 0));
+            _scroll.Add(Ui.BlueButton(Loc.T("profile.leagues"), () => app.OpenPage(new LeaguesPage(app)), UiTheme.FontL, IconKind.Trophy).Mar(30, 0, 20, 0));
+            _scroll.Add(Ui.GreenButton(Loc.T("profile.referral"), () => app.ShowPopup(new ReferralPopup(app)), UiTheme.FontL, IconKind.Gift).Mar(0, 0, 30, 0));
 
             _scroll.Add(Ui.Title(Loc.T("profile.history")).Mar(10, 0, 16, 10));
             _history = new VisualElement().Col();

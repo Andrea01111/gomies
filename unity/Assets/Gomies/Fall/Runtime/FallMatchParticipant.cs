@@ -75,7 +75,12 @@ namespace Gomies.Fall
         void OnFall(FallEvent e)
         {
             if (!Services.TryGet<IMatchContext>(out var m) || !m.Running) return;
-            if (e.Kind == FallEventKind.Landed && e.Perfect) m.RecordStat(e.Owner, MatchStat.Perfect);
+            if (e.Kind == FallEventKind.Landed && e.Perfect)
+            {
+                m.RecordStat(e.Owner, MatchStat.Perfect);
+                // moment fort pour le clip de partage (module Clips, via Core)
+                if (e.Owner == Owner.You && Services.TryGet<IClipRecorder>(out var clips)) clips.MarkHighlight(HighlightKind.Perfect, e.Tier);
+            }
             else if (e.Kind == FallEventKind.Exhausted) m.NotifyDropsExhausted(e.Owner);
         }
 
