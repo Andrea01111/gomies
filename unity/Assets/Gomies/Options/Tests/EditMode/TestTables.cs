@@ -8,6 +8,7 @@ namespace Gomies.Options.Tests
     {
         public const string Folder = "Assets/Gomies/Options/Resources/GomiesLang";
         public const string MetaData = "Assets/Gomies/Meta/Data";
+        public const string ReferralCore = "Assets/Gomies/Referral/Core";
 
         public static string Read(string code)
         {

@@ -360,19 +360,28 @@ namespace Gomies.UI
         }
 
         // ------------------------------------------------------------------ partie
-        public void StartMatch()
+        public void StartMatch() => Launch(l => l.StartMatch(), true);
+
+        /// <summary>Duel amical contre l'IA (fenêtre DUEL IA de l'accueil).</summary>
+        public void StartDuel(AiDifficulty difficulty) => Launch(l => l.StartDuel(difficulty), false);
+
+        /// <summary>Entraînement, rien n'est enregistré (fenêtre ENTRAÎNEMENT de l'accueil).</summary>
+        public void StartTraining(AiDifficulty opponent, float duration, bool pressure) =>
+            Launch(l => l.StartTraining(opponent, duration, pressure), false);
+
+        void Launch(Action<IMatchLauncher> start, bool demoFallback)
         {
             if (!_ready || _inMatch) return;
             CloseEnd();
             if (Services.TryGet<IMatchLauncher>(out var launcher))
             {
-                launcher.StartMatch();
+                start(launcher);
                 // la recherche d'adversaire (module Match) s'affiche à la place du menu ;
                 // une recherche annulée renvoie PhaseChanged(Home)
                 if (launcher.Busy) SetInMatch(true);
                 return;
             }
-            if (demoMatchWhenNoLauncher) ShowPopup(Popups.DemoMatch(this));
+            if (demoFallback && demoMatchWhenNoLauncher) ShowPopup(Popups.DemoMatch(this));
             else Toast(Loc.T("home.duel_not_wired"), true);
         }
 

@@ -96,13 +96,13 @@ namespace Gomies.Core
                         landErrorMin = 3f, landErrorMax = 5f, dragEvery = 999f, pullAccel = 0f, spellEvery = 999f, jumpDelay = 999f };
                 case AiDifficulty.Facile:
                     return new AiProfile { difficulty = d, reaction = 0.45f, mistake = 0.32f, drift = 0.9f, skill = 0.55f, landSkill = 0.18f,
-                        landErrorMin = 2.0f, landErrorMax = 3.6f, dragEvery = 8f, pullAccel = 5f, spellEvery = 2.2f, jumpDelay = 1.6f };
+                        landErrorMin = 2.0f, landErrorMax = 3.6f, dragEvery = 6.5f, pullAccel = 5f, spellEvery = 2.2f, jumpDelay = 1.2f };
                 case AiDifficulty.Difficile:
-                    return new AiProfile { difficulty = d, reaction = 0.15f, mistake = 0.07f, drift = 0.35f, skill = 0.93f, landSkill = 0.72f,
-                        landErrorMin = 0.8f, landErrorMax = 2.0f, dragEvery = 3.2f, pullAccel = 8f, spellEvery = 0.5f, jumpDelay = 0.2f };
+                    return new AiProfile { difficulty = d, reaction = 0.15f, mistake = 0.09f, drift = 0.35f, skill = 0.92f, landSkill = 0.65f,
+                        landErrorMin = 0.9f, landErrorMax = 2.2f, dragEvery = 3.5f, pullAccel = 8f, spellEvery = 0.5f, jumpDelay = 0.35f };
                 case AiDifficulty.Expert:
-                    return new AiProfile { difficulty = d, reaction = 0.10f, mistake = 0.03f, drift = 0.2f, skill = 0.98f, landSkill = 0.9f,
-                        landErrorMin = 0.5f, landErrorMax = 1.4f, dragEvery = 2.4f, pullAccel = 9f, spellEvery = 0.35f, jumpDelay = 0f };
+                    return new AiProfile { difficulty = d, reaction = 0.11f, mistake = 0.04f, drift = 0.22f, skill = 0.98f, landSkill = 0.8f,
+                        landErrorMin = 0.6f, landErrorMax = 1.6f, dragEvery = 2.8f, pullAccel = 9f, spellEvery = 0.4f, jumpDelay = 0.15f };
                 default:
                     return new AiProfile { difficulty = AiDifficulty.Normal, jumpDelay = 0.6f };
             }

@@ -19,8 +19,10 @@ Abandonner une partie classée = défaite. Quitter un duel ou un entraînement n
 arène (`dragEvery`, `pullAccel`, `spellEvery`), plateau (`jumpDelay`) et `active` (mannequin).
 **Normal = exactement `CFG.ai` du prototype.** `AiProfiles.AtRating(0..1)` interpole Facile → Expert pour le classé.
 
-Équilibrage vérifié par un duel simulé sans physique (`HeadlessDuel`, 40 parties par paire) :
-Expert bat Facile 40/40, chaque niveau bat le précédent (Normal–Facile 36/40, Difficile–Normal 33/40, Expert–Difficile 34/40), miroir ≈ 50 % (97/200).
+Équilibrage vérifié par un duel simulé sans physique (`HeadlessDuel`) : Expert bat Facile, chaque niveau bat le précédent, miroir ≈ 50 %.
+Réglage de déc. 2026 (400 parties par paire) : un joueur de niveau Normal gagne 85 % contre Facile, 49 % contre Normal,
+30 % contre Difficile et 11 % contre Expert (avant : 18 % et 4 %, marche trop haute) ; Facile joue plus vite (parties moins longues).
+`jumpDelay` est appliqué en vrai par la chute : l'IA attend ce délai sur le plateau au GO et à chaque relance (`FallDriver.JumpDelay`).
 
 ## Matchmaking
 

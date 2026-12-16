@@ -3,7 +3,7 @@ namespace Gomies.Core
     /// <summary>
     /// Lancement / abandon d'une partie, implémenté par le flux de match
     /// (Services.Register&lt;IMatchLauncher&gt;(this)). L'interface (module UI) l'appelle
-    /// depuis le bouton COMBAT, REJOUER et MENU, sans référencer les modules de gameplay.
+    /// depuis COMBAT, DUEL IA, ENTRAÎNEMENT, REJOUER et MENU, sans référencer les modules de gameplay.
     /// Fin de partie : le flux émet GameEvents.RaiseMatchEnded(result) puis
     /// RaisePhaseChanged(MatchPhase.End) ; l'UI affiche l'écran de fin après MetaStore.MatchReported.
     /// </summary>
@@ -11,6 +11,15 @@ namespace Gomies.Core
     {
         /// <summary>Démarre un duel (plateau de départ → chute → arène).</summary>
         void StartMatch();
+
+        /// <summary>Duel amical contre l'IA (ni trophées ni coffre, demi-récompenses).</summary>
+        void StartDuel(AiDifficulty difficulty);
+
+        /// <summary>
+        /// Entraînement : rien n'est enregistré. opponent = Mannequin pour une cible immobile ;
+        /// duration en secondes (0 = sans limite) ; pressure = parasites et flaques envoyés.
+        /// </summary>
+        void StartTraining(AiDifficulty opponent, float duration, bool pressure);
 
         /// <summary>Retour au menu (depuis la pause ou l'écran de fin) : PhaseChanged(Home).</summary>
         void QuitToMenu();

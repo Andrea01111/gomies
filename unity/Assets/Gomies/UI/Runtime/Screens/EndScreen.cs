@@ -87,7 +87,7 @@ namespace Gomies.UI
             if (ShareUi.ClipAvailable)
             {
                 VisualElement share = null;
-                share = Ui.BlueButton("PARTAGER LE CLIP", () => ShareUi.ShareClip(app, share), UiTheme.FontL, IconKind.Share);
+                share = Ui.BlueButton(Loc.T("share.clip"), () => ShareUi.ShareClip(app, share), UiTheme.FontL, IconKind.Share);
                 _share = new VisualElement().Row(Justify.Center).Mar(0, 0, 30, 0).With(share);
             }
 

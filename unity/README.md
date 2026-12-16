@@ -245,7 +245,8 @@ et l'écran de fin. Portrait 1080 × 1920, mise à l'échelle par la largeur, zo
 
 `Gomies.UI` ne référence pas `Gomies.Match` : COMBAT / REJOUER / MENU passent par `IMatchLauncher` (`Match/Runtime/MatchLauncher.cs`),
 et `MetaUI` s'enregistre comme `IMenuHost` : l'accueil et l'écran de fin sont ceux de l'interface méta, la recherche d'adversaire,
-le HUD et la pause restent ceux de `MatchUi`. Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT en étendant `IMatchLauncher`.
+le HUD et la pause restent ceux de `MatchUi`. Sous COMBAT, les boutons DUEL IA (difficulté) et ENTRAÎNEMENT (adversaire, durée, pression)
+ouvrent `DuelPopup` / `TrainingPopup` (`UI/Runtime/Screens/ModePopups.cs`) puis appellent `IMatchLauncher.StartDuel` / `StartTraining`.
 L'entraînement ne fait progresser ni récompenses ni quêtes.
 
 ### Valider l'interface dans l'éditeur

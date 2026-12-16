@@ -57,8 +57,8 @@ namespace Gomies.Fall
 
         /// <summary>
         /// Sorts de l'IA de chute (owner, sort) → lancé ? Branché par le module
-        /// Spells (énergie, main figée, niveau de ligue). null = sorts directs
-        /// sans énergie (bac à sable de la chute seul).
+        /// Spells (énergie, main figée, niveau de ligue). null = sorts directs,
+        /// payés sur l'énergie du flux de match en partie, gratuits dans le bac à sable seul.
         /// </summary>
         public Func<Owner, FallSpell, bool> CastSpell;
 
@@ -131,6 +131,7 @@ namespace Gomies.Fall
 
             _playerInput = playerInputOverride as IFallInput;
             if (_playerInput == null) Services.TryGet(out _playerInput);
+            Ai.JumpDelay = cfg.ai.jumpDelay;
             _aiPilot = new FallAiPilot(Ai, cfg, arena, seed ^ 0x9E3779B9u);
             _aiPilot.SetTube(tube);
             _aiPilot.CastSpell = CastForAi;
@@ -198,7 +199,12 @@ namespace Gomies.Fall
         bool CastForAi(FallSpell spell)
         {
             if (CastSpell != null) return CastSpell(Owner.Ai, spell);
-            if (Ai == null) return false;
+            if (Ai == null || Ai.State != FallState.Falling) return false;
+            if (spell == FallSpell.Shield ? Ai.ShieldT > 0f : Ai.TurboT > 0f) return false;
+            // pont des sorts pas encore relié (début de partie) : jamais de sort gratuit
+            if (Services.TryGet<ISpellCaster>(out var caster) && caster.Running) return false;
+            // en partie sans module Spells : l'IA paie sur l'énergie de secours du flux de match
+            if (Services.TryGet<IMatchContext>(out var match) && match.Running && !match.TrySpendSpellEnergy(Owner.Ai)) return false;
             return spell == FallSpell.Shield ? Ai.CastShield() : Ai.CastTurbo();
         }
         void OnGrabbed(Owner by, Owner target) => Of(by)?.RaiseGrab(true);

@@ -5,6 +5,7 @@ using System;
 using System.Threading.Tasks;
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 
 namespace Gomies.Referral
 {
@@ -241,10 +242,11 @@ namespace Gomies.Referral
             if (p == null) return null;
             string code = Meta.Referrals.CodeFor(p.id);
             string display = Meta.Referrals.Display(code), link = LinkFor(code);
+            // texte envoyé aux amis : langue du joueur (français sans table chargée)
             return context == "clip"
-                ? "Défie-moi avec mon code " + display + " : " + link + " #Gomies"
-                : "Viens jouer à Gomies avec moi ! Avec mon code " + display + ", tu reçois " + Meta.Referrals.WelcomeGems
-                  + " gemmes et un coffre : " + link;
+                ? Loc.Format(Loc.Or("referral.invite_clip", "Défie-moi avec mon code {0} : {1} #Gomies"), display, link)
+                : Loc.Format(Loc.Or("referral.invite", "Viens jouer à Gomies avec moi ! Avec mon code {0}, tu reçois {2} gemmes et un coffre : {1}"),
+                    display, link, Meta.Referrals.WelcomeGems);
         }
     }
 }

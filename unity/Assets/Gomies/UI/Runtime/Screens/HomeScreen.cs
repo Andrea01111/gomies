@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 
 namespace Gomies.UI
 {
-    /// <summary>Accueil (onglet Combat) : ligue, Gomie en 3D, COMBAT, coffre gratuit, 4 emplacements de coffres.</summary>
+    /// <summary>Accueil (onglet Combat) : ligue, Gomie en 3D, COMBAT, duel IA / entraînement, coffre gratuit, 4 emplacements de coffres.</summary>
     public sealed class HomeScreen : MetaScreen
     {
         readonly VisualElement _league, _stage, _free, _slotsRow;
@@ -40,6 +40,12 @@ namespace Gomies.UI
             fight.style.paddingTop = 30; fight.style.paddingBottom = 30;
             _aiLevel = Ui.Text("", UiTheme.FontS, UiTheme.TextDim).Mar(14, 0, 10, 0);
 
+            // ---- modes amicaux : duel contre l'IA, entraînement
+            var modes = new VisualElement().Row(Justify.Center).NoShrink().Mar(18, 0, 0, 0);
+            modes.With(
+                Ui.BlueButton(Loc.T("home.duel"), () => app.ShowPopup(new DuelPopup(app)), UiTheme.FontM, IconKind.Bolt).Mar(0, 14, 0, 0),
+                Ui.GreyButton(Loc.T("home.training"), () => app.ShowPopup(new TrainingPopup(app)), UiTheme.FontM, IconKind.Coral).Mar(0, 0, 0, 14));
+
             // ---- coffre gratuit
             _free = Ui.GreenButton(Loc.T("home.free_chest"), ClaimFree, UiTheme.FontM, IconKind.Gift).WPct(60).SelfCenter().NoShrink().Mar(6, 0, 22, 0);
 
@@ -51,7 +57,7 @@ namespace Gomies.UI
                 _slotsRow.Add(_slots[i].Root);
             }
 
-            Root.With(_league, _stage, fight, _aiLevel, _free, _slotsRow);
+            Root.With(_league, _stage, fight, modes, _aiLevel, _free, _slotsRow);
             Tween.Pulse(fight, 0.025f, 3f);
         }
 

@@ -362,6 +362,8 @@ namespace Gomies.Match
         public float Energy(Owner owner) => Services.TryGet<ISpellCaster>(out var c) && c.Running ? c.Energy(owner) : Flow.Energy(owner);
         public float MaxEnergy => Services.TryGet<ISpellCaster>(out var c) && c.Running ? c.MaxEnergy : config.energy.max;
         public void RecordStat(Owner owner, MatchStat stat, float amount = 1f) => Flow.Record(owner, stat, amount);
+        public bool TrySpendSpellEnergy(Owner owner) =>
+            !(Services.TryGet<ISpellCaster>(out var c) && c.Running) && Flow.TrySpend(owner, config.energy.spellCost);
         public void NotifyDropsExhausted(Owner owner) => Flow.OnExhausted(owner);
         public void Conclude(Owner winner, string reason) => Flow.Conclude(winner, reason);
         public void SyncStart(float goIn) => Flow.SyncStart(goIn);
