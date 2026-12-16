@@ -1,12 +1,19 @@
 using System;
+using Gomies.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Gomies.UI
 {
-    /// <summary>Petites animations d'interface, cadencées par le planificateur de l'élément (temps non mis à l'échelle).</summary>
+    /// <summary>
+    /// Petites animations d'interface, cadencées par le planificateur de l'élément (temps non mis à l'échelle).
+    /// Réglage « Réduire les animations » : plus de rebond, glissement, tremblement ni pulsation (fondus courts seulement).
+    /// </summary>
     public static class Tween
     {
+        /// <summary>Animations réduites (réglage d'accessibilité).</summary>
+        public static bool Reduced => Accessibility.ReduceMotion;
+
         public static float Linear(float t) => t;
         public static float OutCubic(float t) => 1f - Mathf.Pow(1f - t, 3f);
         public static float InOut(float t) => t < 0.5f ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) * 0.5f;
@@ -46,6 +53,12 @@ namespace Gomies.UI
         /// <summary>Apparition « pop » : échelle 0.6 → 1 avec rebond + fondu.</summary>
         public static void Pop(VisualElement el, float delay = 0f, float duration = 0.35f)
         {
+            if (Reduced)
+            {
+                el.style.scale = new Scale(Vector3.one);
+                FadeIn(el, 0.12f, delay);
+                return;
+            }
             el.style.opacity = 0f;
             Run(el, duration, t =>
             {
@@ -70,6 +83,7 @@ namespace Gomies.UI
         /// <summary>Glissement horizontal (changement d'onglet) : de `fromX` px vers 0.</summary>
         public static void SlideIn(VisualElement el, float fromX, float duration = 0.22f)
         {
+            if (Reduced) { el.style.translate = new Translate(0, 0, 0); return; }
             Run(el, duration, t => el.style.translate = new Translate(Mathf.Lerp(fromX, 0f, t), 0, 0), OutCubic);
         }
 
@@ -83,6 +97,7 @@ namespace Gomies.UI
         /// <summary>Tremblement (coffre prêt, refus).</summary>
         public static void Shake(VisualElement el, float amplitude = 14f, float duration = 0.35f)
         {
+            if (Reduced) return;
             Run(el, duration, t =>
             {
                 float a = Mathf.Sin(t * Mathf.PI * 8f) * amplitude * (1f - t);
@@ -96,6 +111,7 @@ namespace Gomies.UI
             float t0 = Time.unscaledTime;
             return el.schedule.Execute(() =>
             {
+                if (Reduced) { el.style.scale = new Scale(Vector3.one); return; }
                 float s = 1f + Mathf.Sin((Time.unscaledTime - t0) * speed) * amount;
                 el.style.scale = new Scale(new Vector3(s, s, 1f));
             }).Every(16).Until(() => el.panel == null);

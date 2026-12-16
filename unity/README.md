@@ -39,13 +39,19 @@ Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/G
 | `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
 | `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
 | `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
-| `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, fin de partie | thread interface |
+| `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, réglages, fin de partie | thread interface |
+| `Options/Data` | `Gomies.Options.Data` (C# pur) | traductions (`Loc`, tables par clé, langues, formats), réglages (`PlayerOptions`, `OptionsRules`) | thread traductions |
+| `Options/Runtime` | `Gomies.Options` | `OptionsStore` : réglages de l'appareil (PlayerPrefs), langue de l'appareil, tables chargées depuis `Resources/GomiesLang` | thread traductions |
+| `Clips` (+ `Clips/Core` C# pur) | `Gomies.Clips`, `Gomies.Clips.Core` (+ `Gomies.Clips.Editor`) | clips verticaux des meilleurs moments : capture, montage, MP4 / GIF, partage natif (plugins Android / iOS) | thread clips |
+| `Referral` (+ `Referral/Core` C# pur) | `Gomies.Referral`, `Gomies.Referral.Core` (+ `Gomies.Referral.Editor`) | parrainage : codes, backend simulé / serveur, liens d'invitation (règles dans `Meta/Data/Referrals.cs`) | thread clips |
+| `Online` (+ `Online/Core`, `Online/Server` C# pur) | `Gomies.Online`, `Gomies.Online.Core`, `Gomies.Online.Server` (+ `Gomies.Online.Editor`) | comptes (invité, Apple/Google), profil côté serveur, duel en ligne (matchmaking, relais, synchro, arbitre anti-triche), mode simulé sans serveur — voir `Online/README.md` et `server/README.md` | thread duel en ligne |
 | `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
 
 Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
 Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
 Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
 et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
+`Gomies.Options.Data` (C# pur, ne dépend que de `Core.Data`) peut être référencé par n'importe quel module qui affiche du texte (comme `Core.Data`).
 
 ## Interfaces communes (`Gomies.Core`)
 
@@ -86,6 +92,11 @@ Les modules de gameplay les émettent sans dépendre de l'audio.
 - `IMatchLauncher` (implémenté par le futur flux de match, `Services.Register<IMatchLauncher>(this)`) : `StartMatch()`, `QuitToMenu()`.
   L'interface l'appelle depuis COMBAT, REJOUER et MENU. Fin de partie attendue : `GameEvents.RaiseMatchEnded(result)` puis `RaisePhaseChanged(MatchPhase.End)`.
 
+- `IPlayerOptions` (implémenté par `Gomies.Options`, `Core/Runtime/OptionsContracts.cs`) : langue, taille du texte, mode daltonien,
+  animations / secousses réduites, vibrations. Les modules lisent `Accessibility` (valeurs par défaut sans Options) :
+  `Accessibility.ShakeScale` (déjà appliqué par `CameraRig.AddShake`), `Accessibility.ReduceMotion`, `Accessibility.Haptic()`,
+  `Palette.You` / `Palette.Ai` (suivent le mode daltonien, `OwnerColors` dans `Core.Data`).
+
 ### Couches physiques (`Layers`)
 `6 Gomie`, `7 ArenaFloor`, `8 Tube`, `9 Obstacle`, `10 Platform`, `11 Trigger`. Utiliser les constantes, jamais de chaînes.
 
@@ -111,7 +122,8 @@ Portage 1:1 de `prototype/js/meta` (modèle Clash Royale choisi par Andrea : niv
 - `Meta/Data` (C# pur, réutilisable par un futur serveur) : `Catalog` (cartes, ligues, coffres, skins, boutique fictive),
   `PlayerProfile` (sérialisable `JsonUtility`), `Rules` (fonctions pures `(profil, entrée, now, rng) → RuleResult`, ne modifient jamais le profil reçu).
 - `Meta/Runtime` : `MetaStore` (façade), `IProfileAdapter` → `LocalProfileAdapter` (JSON dans `persistentDataPath`, profil illisible mis de côté),
-  `RemoteProfileAdapter` (squelette HTTP du duel en ligne : `GET /me`, `POST /me/actions/<action>`).
+  `OnlineProfileAdapter` (le serveur fait foi : actions envoyées au serveur qui exécute les mêmes `Rules`, cache pour le hors-ligne,
+  import unique du profil invité). `MetaStore` choisit l'adaptateur à l'`Init` selon les services du module `Online`, et recharge au changement de compte.
 
 ```csharp
 await MetaStore.Instance.Init();                       // charge ou crée le profil, branche ISpellLevels + MatchEnded
@@ -253,6 +265,92 @@ L'entraînement ne fait progresser ni récompenses ni quêtes.
    (le fond doit rester transparent) ; s'il est vide : `ModelLibrary` non actif (étape 5 du Setup).
 4. Test Runner > EditMode : `Gomies.Meta.Tests` (dont `QuestsTests`) au vert.
 
+## Traductions et réglages (`Gomies.Options`)
+
+Français = langue de base (toutes les clés), anglais et espagnol complets. Les textes vivent dans
+`Assets/Gomies/Options/Resources/GomiesLang/<code>.txt`, une entrée `clé = valeur` par ligne :
+
+```
+home.fight = COMBAT
+profile.sub = Niveau {0} · {1}          # {0}, {1}… = paramètres (entiers formatés selon la langue)
+card.missing.one = Il te manque {0} carte : ouvre des coffres !
+card.missing.other = Il te manque {0} cartes : ouvre des coffres !
+```
+
+```csharp
+using Gomies.Options;
+Loc.T("home.fight");                       // texte de la langue courante, sinon français, sinon la clé (visible = clé manquante)
+Loc.T("profile.sub", p.level, leagueName); // paramètres
+Loc.P("card.missing", n);                  // pluriel (.one / .other ; en français 0 et 1 sont au singulier)
+Loc.Num(12345); Loc.Duration(ms); Loc.Ago(at, now); Loc.Pct(6); Loc.Dec(3.5, 1); // « 12 345 », « 2 h 05 »… selon la langue
+Loc.Error(res.error);                      // erreurs des règles (en français dans Meta.Data) → clé err.<slug>
+```
+
+- **Langue de l'appareil** : par défaut « Automatique » (`Application.systemLanguage`, puis la culture) ; langue non disponible → anglais.
+  Le joueur choisit dans **Profil › Langue** (raccourci) ou **Profil › Réglages**. Choix et réglages : PlayerPrefs `gomies.options.v1` (par appareil).
+- **Catalogue de la méta** : `Meta.Data` garde ses noms français ; l'interface les traduit par identifiant
+  (`card.<id>.name|desc|stat`, `league.<id>`, `chest.<id>`, `skin.<id>`, `quest.<id>`, `rarity.<r>`, `tier.<i>`, `price.<offre>`) via `UI/Runtime/Kit/Names.cs`.
+- **Ajouter une langue** : copier `fr.txt` en `<code>.txt` et traduire ; ajouter une ligne dans `Options/Data/Languages.cs`
+  (nom affiché, règle de pluriel, séparateurs, noms reconnus pour l'appareil) ; `python3 unity/tools/gen_meta.py`. Les tests signalent
+  toute clé manquante, en trop ou dont les paramètres `{n}` diffèrent du français.
+- **Ajouter un texte** : la clé dans les 3 fichiers (les tests échouent sinon), puis `Loc.T("ma.cle")` dans le code.
+  Changer un nom dans `Catalog.cs` demande de changer aussi `fr.txt` (test `BaseTableMatchesCatalogFrench`).
+
+**Accessibilité** (Profil › Réglages) :
+
+| Réglage | Effet |
+|---|---|
+| Taille du texte (petit 0,9 / normal / grand 1,15 / très grand 1,3) | `UiTheme.TextScale`, appliqué à chaque `Ui.Text` ; l'interface se reconstruit |
+| Mode daltonien (protanopie, deutéranopie, tritanopie) | couleurs des camps : bleu / orange (rouge-vert) ou turquoise / rouge (bleu-jaune) ; testé par simulation (Machado 2009) : écart ΔE toi/IA ≈ 125 au lieu de ≈ 28 |
+| Réduire les animations | `Tween` : plus de rebond, glissement, tremblement ni pulsation ; aperçu 3D sans saut ni pirouette |
+| Réduire les secousses | `CameraRig.AddShake` × 0,2 |
+| Vibrations | `Accessibility.Haptic()` (Android / iOS) : coffres, niveau, ligue, fin de partie, amélioration, quête ; désactivable |
+
+Les modules de gameplay (chute, arène, Match, Feedback) appellent `Accessibility.Haptic()` sur leurs moments forts
+et testent `Accessibility.ReduceMotion` pour leurs effets d'écran. Leurs textes (HUD de #13, etc.) passent à `Loc.T` au merge.
+
+### Valider dans l'éditeur
+
+1. Test Runner > EditMode : `Gomies.Options.Tests` (tables complètes, pluriels, formats, langue de l'appareil, réglages, daltonisme) au vert.
+2. Play sur `Main.unity` : Profil › Langue › English / Español : toute l'interface change (onglets, coffres, boutique, quêtes, fin de partie).
+   « Automatique » affiche la langue détectée. Relancer : le choix est conservé.
+3. Profil › Réglages : Taille du texte « Très grand » (textes plus gros partout, retour à la ligne correct) ; Mode daltonien (pastilles Toi / IA
+   et anneau de l'aperçu 3D changent) ; Réduire les animations (changement d'onglet sans glissement, coffres sans tremblement).
+
+## Clips de partage et parrainage (`Gomies.Clips`, `Gomies.Referral`)
+
+Contrats dans `Core/Data/ShareContracts.cs` (C# pur, pour que les cœurs purs les implémentent) :
+`IClipRecorder` (enregistré par Clips), `IClipCapture` (source d'images), `IShareSheet` (feuille de partage système),
+`IReferralService` (enregistré par Referral). L'UI et le match n'utilisent que ces contrats via `Services`.
+
+- **Clips** : l'objet `GomiesClips` se crée tout seul. `PhaseChanged(Deck)` lance la capture de l'écran final (jeu + HUD),
+  recadrée au centre en **9:16** (288x512, 15 i/s), stockée en index 8 bits (palette fixe, mémoire plafonnée à 48 Mo : 12 s de tampon + les moments forts).
+  Moments forts notés seuls : fusions du joueur (score croissant avec le palier, GOMYSSAH en tête), éliminations, remontada
+  (`ScoreAdded`), chute parfaite (`FallMatchParticipant`), victoire / défaite. Les moments rapprochés forment un combo.
+  Le montage garde les meilleurs plans (15 s max, ordre chronologique) + bandeau du moment, filigrane, carte de fin avec le code de parrainage.
+  Export : MP4 H.264 (Android MediaCodec, iOS AVAssetWriter, éditeur Windows/macOS MediaEncoder) sinon GIF (C# pur, partout).
+  Partage : Android `Intent.createChooser` + `GomiesClipProvider` (ajouté au manifeste au build), iOS `UIActivityViewController`,
+  ordinateur : texte copié + dossier du clip ouvert. Réglages facultatifs : `Resources/GomiesClips.asset` (Create > Gomies > Clips).
+- **Parrainage** : code de 8 symboles par compte (`ABCD-EFGH`, sans 0/O/1/I, clé de contrôle). Le filleul le saisit dans les 7 jours :
+  30 gemmes, 200 or et un coffre d'argent. Le parrain gagne 20 gemmes + 100 or par ami arrivé au niveau 3 (20 amis max) et des coffres
+  à 1 / 3 / 5 / 10 amis (argent, or, magique, magique + 100 gemmes). Actions méta `redeemReferral`, `claimReferral`, `referralQualified`.
+  Backend simulé par défaut (persisté dans PlayerPrefs, joueurs de démo **GXKT-WQRJ** et **RCZS-ADT3**) ;
+  `Resources/GomiesReferral.asset` avec une URL bascule sur `RemoteReferralBackend` (contrat HTTP dans `ReferralRuntime.cs`).
+  Liens `https://gomies.app/i/<CODE>` (domaine provisoire) : le code est pré-rempli via `Application.deepLinkActivated`.
+
+### Valider dans l'éditeur
+
+1. **Gomies > Clips > Clip de test (capture simulée)** : la console donne un MP4 (Windows/macOS) et un GIF verticaux ; le dossier s'ouvre.
+   Vérifier : bonbons qui rebondissent, filigrane GOMIES, bandeau « Fusion en Goméga ! », carte de fin dorée.
+2. Play sur `Main.unity`, jouer une partie : à l'écran de fin, **PARTAGER LE CLIP** → bouton « MONTAGE xx % » puis dossier ouvert
+   et texte copié. Si l'image est à l'envers : `GomiesClips.asset` > Flip = Always (ou Never).
+3. Profil > **Parrainage** : saisir `GXKT-WQRJ` → toast de bienvenue. **Gomies > Parrainage > Simuler un ami confirmé** puis rouvrir :
+   « Réclamer (2) » → gemmes + coffre d'argent.
+4. Test Runner > EditMode : `Gomies.Clips.Tests`, `Gomies.Referral.Tests`, `Gomies.Meta.Tests` au vert.
+
+À faire sur appareil (non vérifiable sans éditeur) : MP4 natif et feuille de partage sur un Android et un iPhone réels ;
+intent-filter Android et domaines associés iOS pour ouvrir les liens d'invitation dans le jeu ; vrai domaine des liens.
+
 ## Partie complète (intégration des modules)
 
 Modules reliés seulement par `Gomies.Core` : la chute et l'arène s'inscrivent comme `IMatchParticipant` (adaptateurs ajoutés tout seuls),
@@ -269,3 +367,9 @@ arène → `ProjectileFired/Hit`, `Impact` (murs, barrières, chute sur un adver
 5. Fin : écran de fin de l'interface méta (trophées, coffre, quêtes) ; REJOUER relance une recherche, MENU revient à l'accueil.
 6. Pause (II) → ABANDONNER : défaite en classé, écran de fin, puis retour au menu.
 7. Test Runner > EditMode : tous les assemblies `*.Tests*` au vert.
+
+## Duel en ligne et comptes (`Gomies.Online`)
+
+Détails : `Assets/Gomies/Online/README.md` (client, modes, validation) et `server/README.md` à la racine du dépôt (architecture serveur, contrat REST, anti-triche).
+Résumé : **Gomies > En ligne > Mode simulé**, puis Play sur `Main.unity` : compte invité créé, profil tenu par un serveur en mémoire,
+COMBAT trouve un rival simulé, duel synchronisé, verdict de l'arbitre puis récompenses décidées par le serveur.

@@ -1,0 +1,14 @@
+{
+  "name": "Gomies.Referral",
+  "rootNamespace": "Gomies.Referral",
+  "references": [ "Gomies.Core.Data", "Gomies.Core", "Gomies.Meta.Data", "Gomies.Meta", "Gomies.Referral.Core" ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

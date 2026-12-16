@@ -5,10 +5,11 @@ namespace Gomies.Core
     /// <summary>Couleurs du jeu (COLORS et CANDY de prototype/js/config.js).</summary>
     public static class Palette
     {
-        public static readonly Color You = Hex(0x35E0FF);
-        public static readonly Color YouDeep = Hex(0x0FA6D6);
-        public static readonly Color Ai = Hex(0xFF6FB5);
-        public static readonly Color AiDeep = Hex(0xD2418B);
+        // couleurs des camps : suivent le mode daltonien des réglages (OwnerColors)
+        public static Color You => Hex(OwnerColors.Main(Owner.You, Accessibility.ColorVision));
+        public static Color YouDeep => Hex(OwnerColors.Deep(Owner.You, Accessibility.ColorVision));
+        public static Color Ai => Hex(OwnerColors.Main(Owner.Ai, Accessibility.ColorVision));
+        public static Color AiDeep => Hex(OwnerColors.Deep(Owner.Ai, Accessibility.ColorVision));
         public static readonly Color Gold = Hex(0xFFC93C);
         public static readonly Color Ink = Hex(0x2B2140);
         public static readonly Color Cream = Hex(0xFFF6E9);

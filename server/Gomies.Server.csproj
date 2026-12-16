@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Serveur de jeu Gomies (comptes, profil, matchmaking, relais de duel, arbitre).
+    Il compile les MÊMES sources C# pur que le client Unity (Core.Data, Meta.Data,
+    Match.Core, Online.Core, Online.Server) : règles, codec et arbitre identiques
+    des deux côtés, sans copie. Voir README.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Gomies.ServerHost</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CS0649;CS0414;CS0067</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup>
+    <GomiesSrc>$(MSBuildThisFileDirectory)../unity/Assets/Gomies/</GomiesSrc>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(GomiesSrc)Core/Data/**/*.cs" Link="Shared/Core.Data/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(GomiesSrc)Meta/Data/**/*.cs" Link="Shared/Meta.Data/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(GomiesSrc)Match/Core/**/*.cs" Link="Shared/Match.Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(GomiesSrc)Online/Core/**/*.cs" Link="Shared/Online.Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(GomiesSrc)Online/Server/**/*.cs" Link="Shared/Online.Server/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

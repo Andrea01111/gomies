@@ -69,6 +69,10 @@ namespace Gomies.Core
         public AiProfile ai = AiProfiles.For(AiDifficulty.Normal);
         /// <summary>Niveau des sorts de l'IA (bonus +6 %/niveau, comme les cartes du joueur).</summary>
         public int aiSpellLevel = 1;
+        /// <summary>Duel en ligne contre un vrai joueur (module Online) : l'IA adverse est coupée.</summary>
+        public bool online;
+        /// <summary>En ligne : siège local (A = hôte qui simule l'arène, B = invité qui affiche une réplique).</summary>
+        public DuelSeat seat = DuelSeat.A;
 
         public bool Ranked => mode == GameMode.Ranked;
         public bool Timed => duration > 0f;

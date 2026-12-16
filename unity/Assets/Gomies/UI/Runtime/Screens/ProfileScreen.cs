@@ -1,5 +1,6 @@
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -11,6 +12,10 @@ namespace Gomies.UI
         readonly ScrollView _scroll;
         readonly VisualElement _stage, _stats, _history;
         readonly Label _name, _sub, _id;
+        readonly VisualElement _lang;
+
+        /// <summary>« Langue · Français » sur le raccourci du profil.</summary>
+        static string LanguageLabel() => Loc.T("profile.language") + " · " + Loc.Info.NativeName;
 
         public override VisualElement PreviewHost => _stage;
 
@@ -32,26 +37,33 @@ namespace Gomies.UI
             head.With(_stage, who);
             _scroll.Add(head);
 
-            _scroll.Add(Ui.Text("Compte local (démo) · la synchro en ligne arrivera avec le duel en ligne", UiTheme.FontS)
+            _scroll.Add(Ui.Text(Loc.T("profile.local_notice"), UiTheme.FontS)
                 .Bg(new Color(1f, 0.9f, 0.4f, 0.22f)).Border(4, new Color(1f, 0.85f, 0.3f, 0.8f)).Radius(30).Pad(16, 24).Mar(0, 0, 30, 0));
 
             _stats = new VisualElement().Row().Wrap();
             _scroll.Add(_stats);
 
-            _scroll.Add(Ui.BlueButton("Chemin des ligues", () => app.OpenPage(new LeaguesPage(app)), UiTheme.FontL, IconKind.Trophy).Mar(30, 0, 30, 0));
+            // langue (raccourci) + réglages complets
+            var prefs = new VisualElement().Row(Justify.SpaceBetween, Align.Stretch).Mar(30, 0, 0, 0);
+            _lang = Ui.BlueButton(LanguageLabel(), () => app.ShowPopup(SettingsPage.LanguagePopup(app)), UiTheme.FontM, IconKind.Globe).Grow().Mar(0, 16, 0, 0);
+            prefs.With(_lang, Ui.BlueButton(Loc.T("profile.settings"), () => app.OpenPage(new SettingsPage(app)), UiTheme.FontM, IconKind.Gear).Grow());
+            _scroll.Add(prefs);
 
-            _scroll.Add(Ui.Title("Derniers duels").Mar(10, 0, 16, 10));
+            _scroll.Add(Ui.BlueButton(Loc.T("profile.leagues"), () => app.OpenPage(new LeaguesPage(app)), UiTheme.FontL, IconKind.Trophy).Mar(30, 0, 20, 0));
+            _scroll.Add(Ui.GreenButton(Loc.T("profile.referral"), () => app.ShowPopup(new ReferralPopup(app)), UiTheme.FontL, IconKind.Gift).Mar(0, 0, 30, 0));
+
+            _scroll.Add(Ui.Title(Loc.T("profile.history")).Mar(10, 0, 16, 10));
             _history = new VisualElement().Col();
             _scroll.Add(_history);
 
-            _scroll.Add(Ui.GreyButton("Réinitialiser le profil (démo)", () => app.ShowPopup(Popups.Confirm(app, "Réinitialiser ?",
-                "Tout le profil local sera effacé (cartes, coffres, trophées).", "Effacer", IconKind.None, ResetProfile)), UiTheme.FontS).Mar(50, 120, 0, 120));
+            _scroll.Add(Ui.GreyButton(Loc.T("profile.reset"), () => app.ShowPopup(Popups.Confirm(app, Loc.T("profile.reset_title"),
+                Loc.T("profile.reset_msg"), Loc.T("profile.reset_yes"), IconKind.None, ResetProfile)), UiTheme.FontS).Mar(50, 120, 0, 120));
         }
 
         async void ResetProfile()
         {
             await App.Store.Reset();
-            App.Toast("Profil réinitialisé");
+            App.Toast(Loc.T("profile.reset_done"));
         }
 
         static VisualElement Stat(string value, string label, IconKind icon = IconKind.None)
@@ -69,26 +81,26 @@ namespace Gomies.UI
         {
             var league = Rules.LeagueFor(p.trophies);
             _name.text = p.name;
-            _sub.text = "Niveau " + p.level + " · " + league.Name;
-            _id.text = "ID " + p.id;
+            _sub.text = Loc.T("profile.sub", p.level, Names.League(league));
+            _id.text = Loc.T("profile.id", p.id);
 
             var s = p.stats;
             _stats.Clear();
             int rate = s.played > 0 ? Mathf.RoundToInt(100f * s.wins / s.played) : 0;
             _stats.With(
-                Stat(Fmt.Num(p.trophies), "Trophées", IconKind.Trophy),
-                Stat(Fmt.Num(p.bestTrophies), "Record"),
-                Stat(s.wins + " / " + s.losses, "Victoires / défaites"),
-                Stat(rate + " %", "Taux de victoire"),
-                Stat(Fmt.Num(s.fusions), "Fusions"),
-                Stat(s.gomyssah.ToString(), "GOMYSSAH"),
-                Stat(s.bestTier >= 0 ? Tiers.Get(s.bestTier).Name : "—", "Meilleur palier"),
-                Stat(Fmt.Num(s.perfects), "Chutes parfaites"),
-                Stat(Fmt.Num(s.kills), "Éliminations"),
-                Stat(Fmt.Num(s.played), "Duels joués"));
+                Stat(Fmt.Num(p.trophies), Loc.T("stat.trophies"), IconKind.Trophy),
+                Stat(Fmt.Num(p.bestTrophies), Loc.T("stat.record")),
+                Stat(Fmt.Num(s.wins) + " / " + Fmt.Num(s.losses), Loc.T("stat.wins_losses")),
+                Stat(Loc.Pct(rate), Loc.T("stat.win_rate")),
+                Stat(Fmt.Num(s.fusions), Loc.T("stat.fusions")),
+                Stat(Fmt.Num(s.gomyssah), Names.Tier(Tiers.FinalTier)),
+                Stat(s.bestTier >= 0 ? Names.Tier(s.bestTier) : "—", Loc.T("stat.best_tier")),
+                Stat(Fmt.Num(s.perfects), Loc.T("stat.perfects")),
+                Stat(Fmt.Num(s.kills), Loc.T("stat.kills")),
+                Stat(Fmt.Num(s.played), Loc.T("stat.played")));
 
             _history.Clear();
-            if (p.history.Count == 0) _history.Add(Ui.Text("Aucun duel pour l'instant : à toi de jouer !", UiTheme.FontM, UiTheme.TextDim));
+            if (p.history.Count == 0) _history.Add(Ui.Text(Loc.T("profile.no_history"), UiTheme.FontM, UiTheme.TextDim));
             long now = Fmt.NowMs();
             foreach (var h in p.history)
             {
@@ -96,7 +108,7 @@ namespace Gomies.UI
                 row.style.borderLeftWidth = 14;
                 row.style.borderLeftColor = h.win ? UiTheme.Green : UiTheme.Red;
                 row.With(
-                    Ui.Text(h.win ? "Victoire" : "Défaite", UiTheme.FontM, h.win ? UiTheme.Green : UiTheme.Pink, true, TextAnchor.MiddleLeft).W(220),
+                    Ui.Text(Loc.T(h.win ? "result.win" : "result.loss"), UiTheme.FontM, h.win ? UiTheme.Green : UiTheme.Pink, true, TextAnchor.MiddleLeft).W(220),
                     Ui.Text(h.scoreYou + " – " + h.scoreAi, UiTheme.FontM).W(200),
                     new VisualElement().Row().Grow().With(new Icon(IconKind.Trophy, 44), Ui.Text(Fmt.Signed(h.trophies), UiTheme.FontS).Mar(0, 0, 0, 8)),
                     Ui.Text(Fmt.Ago(h.at, now), UiTheme.FontXs, UiTheme.TextDim));
@@ -112,7 +124,7 @@ namespace Gomies.UI
     {
         readonly ScrollView _scroll;
 
-        public LeaguesPage(MetaUI app) : base(app, "Chemin des ligues")
+        public LeaguesPage(MetaUI app) : base(app, Loc.T("profile.leagues"))
         {
             _scroll = Ui.Scroll();
             Body.Add(_scroll);
@@ -121,7 +133,7 @@ namespace Gomies.UI
         public override void Refresh(PlayerProfile p)
         {
             _scroll.Clear();
-            _scroll.Add(Ui.Text("Gagne des trophées pour monter de ligue : l'IA y lance ses sorts plus fort. On ne redescend jamais de ligue.",
+            _scroll.Add(Ui.Text(Loc.T("leagues.intro"),
                 UiTheme.FontS, UiTheme.TextDim, true, TextAnchor.MiddleLeft).Mar(0, 10, 30, 10));
             var current = Rules.LeagueFor(p.trophies);
             // de la plus haute à la plus basse, comme une route qui monte
@@ -141,11 +153,11 @@ namespace Gomies.UI
 
                 var icon = new Icon(UiTheme.LeagueIcon(l.Id), here ? 170 : 130);
                 var col = new VisualElement().Col().Grow().Mar(0, 0, 0, 26);
-                col.Add(Ui.Text(l.Name, here ? UiTheme.FontXl : UiTheme.FontL, null, true, TextAnchor.MiddleLeft));
+                col.Add(Ui.Text(Names.League(l), here ? UiTheme.FontXl : UiTheme.FontL, null, true, TextAnchor.MiddleLeft));
                 col.Add(new VisualElement().Row().Mar(8, 0, 0, 0).With(
                     new Icon(IconKind.Trophy, 48), Ui.Text(Fmt.Num(l.Min), UiTheme.FontM, UiTheme.Gold).Mar(0, 30, 0, 8),
-                    Ui.Text("Sorts de l'IA niv. " + l.AiLevel, UiTheme.FontS, UiTheme.TextDim)));
-                if (l.Id == "olympe") col.Add(new VisualElement().Row().Mar(8, 0, 0, 0).With(new Icon(IconKind.Crown, 48), Ui.Text("Débloque la couronne", UiTheme.FontS, UiTheme.Gold).Mar(0, 0, 0, 8)));
+                    Ui.Text(Loc.T("leagues.ai_level", l.AiLevel), UiTheme.FontS, UiTheme.TextDim)));
+                if (l.Id == "olympe") col.Add(new VisualElement().Row().Mar(8, 0, 0, 0).With(new Icon(IconKind.Crown, 48), Ui.Text(Loc.T("leagues.crown"), UiTheme.FontS, UiTheme.Gold).Mar(0, 0, 0, 8)));
                 if (here)
                 {
                     var bar = new Bar(44, UiTheme.Gold, UiTheme.GoldBottom, UiTheme.FontXs).Mar(14, 0, 0, 0);

@@ -27,15 +27,17 @@ Expert bat Facile 40/40, chaque niveau bat le précédent (Normal–Facile 36/40
 `IMatchmaker.FindMatch(MatchRequest) → MatchTicket` (graine commune, adversaire, force, niveau des sorts).
 - `LocalMatchmaker` : appariement **déterministe** (même requête = même adversaire), attente simulée 1,6 à 4,2 s, adversaire à ±40 trophées,
   nom de bonbon (« Praline Turbo »…), aide après 3 défaites d'affilée (adversaire un peu plus faible, comme Clash Royale).
-- `RemoteMatchmaker` : squelette HTTP du duel en ligne (`POST /matchmaking/queue`, `GET /matchmaking/tickets/{id}`, annulation `DELETE`).
-  Le brancher : `MatchDirector.Instance.Matchmaker = new RemoteMatchmaker(url, token);`. Rien d'autre ne change.
+- `OnlineMatchmaker` (`Core/`) : duel en ligne via `IOnlineDuelService` (module `Online`). `MatchDirector` le choisit tout seul
+  quand le service est enregistré (mode simulé ou serveur, voir `Online/README.md`), sinon `LocalMatchmaker`.
+  Le ticket porte `online` + `seat` : en duel en ligne l'IA d'arène est coupée (camp `Ai` = l'adversaire réel) et,
+  côté invité (siège B), `MatchFlow` suit la décision de l'hôte (`IMatchContext.Conclude`) et attend le GO commun (`SyncStart`).
 
 ## Structure
 
 | Dossier | asmdef | Contenu |
 |---|---|---|
-| `Core/` | `Gomies.Match.Core` (C# pur) | `MatchFlow` (automate, chrono, prolongation, énergie de secours, stats, `MatchResult`), `MatchConfig`, `MatchSetups` (setup par mode), `Matchmaking`, `HeadlessDuel`, `MatchRng` |
-| `Runtime/` | `Gomies.Match` | `MatchDirector` (boucle, `IMatchContext`, méta), `MatchUi` (accueil, recherche, HUD, pause, fin), `UiKit`, `SimulatedMatchParticipant`, `RemoteMatchmaker` |
+| `Core/` | `Gomies.Match.Core` (C# pur) | `MatchFlow` (automate, chrono, prolongation, énergie de secours, stats, `MatchResult`), `MatchConfig`, `MatchSetups` (setup par mode), `Matchmaking`, `OnlineMatchmaker`, `HeadlessDuel`, `MatchRng` |
+| `Runtime/` | `Gomies.Match` | `MatchDirector` (boucle, `IMatchContext`, méta), `MatchUi` (accueil, recherche, HUD, pause, fin), `UiKit`, `SimulatedMatchParticipant` |
 | `Editor/` | `Gomies.Match.Editor` | menu **Gomies > Match** |
 | `Tests/EditMode/` | `Gomies.Match.Tests.EditMode` | 29 tests (flux, IA, matchmaking, setups) |
 

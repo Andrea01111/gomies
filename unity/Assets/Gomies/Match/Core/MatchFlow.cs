@@ -51,6 +51,11 @@ namespace Gomies.Match
         public Owner Winner { get; private set; }
         public string Reason { get; private set; }
         public MatchResult Result { get; private set; }
+        /// <summary>
+        /// Duel en ligne, siège invité : la partie ne se décide pas ici (chrono, GOMYSSAH, prolongation)
+        /// mais quand l'hôte l'annonce (Conclude), pour que les deux joueurs voient le même résultat.
+        /// </summary>
+        public bool Follower => Setup != null && Setup.online && Setup.seat == DuelSeat.B;
 
         readonly int[] _scores = new int[OwnerUtil.Count];
         readonly float[] _energy = new float[OwnerUtil.Count];
@@ -106,6 +111,8 @@ namespace Gomies.Match
             Result = null;
             CountdownLeft = Config.countdown;
             _lastCount = -1;
+            // duel en ligne : le compte à rebours attend l'heure du GO commune fixée par le serveur (SyncStart)
+            WaitingStart = setup.online;
             State = FlowState.Countdown;
             SetPhase(MatchPhase.Deck);
         }
@@ -149,11 +156,24 @@ namespace Gomies.Match
             }
         }
 
+        /// <summary>Duel en ligne : compte à rebours figé tant que le serveur n'a pas donné l'heure du GO.</summary>
+        public bool WaitingStart { get; private set; }
+
+        /// <summary>Le GO commun est dans goIn secondes (heure du serveur convertie en heure locale).</summary>
+        public void SyncStart(float goIn)
+        {
+            if (State != FlowState.Countdown) return;
+            WaitingStart = false;
+            CountdownLeft = Math.Max(0f, goIn);
+        }
+
         void TickCountdown(float dt)
         {
+            if (WaitingStart) return;
             CountdownLeft -= dt;
             int n = (int)Math.Ceiling(CountdownLeft);
-            if (n != _lastCount && n >= 1)
+            // au-delà du compte à rebours normal (attente du GO commun) : rien à annoncer
+            if (n != _lastCount && n >= 1 && n <= Math.Ceiling(Config.countdown))
             {
                 _lastCount = n;
                 CountdownTick?.Invoke(n);
@@ -183,7 +203,7 @@ namespace Gomies.Match
             TimeLeft -= dt;
             if (TimeLeft > 0f) return;
             TimeLeft = 0f;
-            if (Overtime) return;
+            if (Overtime || Follower) return;
             int you = Score(Owner.You), ai = Score(Owner.Ai);
             if (you == ai && Config.overtime)
             {
@@ -193,8 +213,12 @@ namespace Gomies.Match
             else Decide(you >= ai ? Owner.You : Owner.Ai, MatchReasons.Score);
         }
 
-        void Decide(Owner winner, string reason)
+        /// <summary>Fin imposée de l'extérieur (verdict de l'hôte en ligne, adversaire déconnecté).</summary>
+        public void Conclude(Owner winner, string reason) => Decide(winner, reason, true);
+
+        void Decide(Owner winner, string reason, bool external = false)
         {
+            if (Follower && !external && reason != MatchReasons.Forfeit) return;
             if (State == FlowState.Ending || State == FlowState.Ended || State == FlowState.Idle) return;
             Winner = winner;
             Reason = reason;
@@ -238,6 +262,8 @@ namespace Gomies.Match
                 difficulty = Setup != null ? (int)Setup.ai.difficulty : (int)AiDifficulty.Normal,
                 opponent = Setup?.opponent?.name ?? "IA",
                 duration = Elapsed,
+                matchId = Setup?.matchId ?? "",
+                online = Setup != null && Setup.online,
             };
         }
 

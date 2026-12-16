@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gomies.Core;
 using Gomies.Meta;
+using Gomies.Options;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -16,7 +17,9 @@ namespace Gomies.UI
     ///  - lit / modifie le profil UNIQUEMENT via MetaStore (Act) ;
     ///  - COMBAT / REJOUER / MENU passent par IMatchLauncher (Services) ; sans flux de match
     ///    enregistré, un duel de démonstration simule le résultat (validation de la méta) ;
-    ///  - se cache pendant la partie (PhaseChanged Deck/Fall/Arena), affiche la fin sur MetaStore.MatchReported.
+    ///  - se cache pendant la partie (PhaseChanged Deck/Fall/Arena), affiche la fin sur MetaStore.MatchReported ;
+    ///  - textes par clés (Loc, Gomies.Options) ; se reconstruit quand la langue, la taille du texte
+    ///    ou le mode daltonien changent (OptionsStore.ChangedWhat).
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class MetaUI : MonoBehaviour, IMenuHost
@@ -53,6 +56,7 @@ namespace Gomies.UI
         {
             Instance = this;
             _doc = GetComponent<UIDocument>();
+            OptionsStore.Ensure();
             Preview = GomiePreview.Create();
         }
 
@@ -61,6 +65,7 @@ namespace Gomies.UI
             // abonné AVANT MetaStore.Init : MatchEnded arrive ici avant le rapport de la méta
             GameEvents.MatchEnded += OnMatchEnded;
             GameEvents.PhaseChanged += OnPhaseChanged;
+            OptionsStore.Ensure().ChangedWhat += OnOptionsChanged;
             Services.Register<IMenuHost>(this); // le module Match n'affiche plus son accueil ni sa fin
             if (_started && Store.Ready) Connect(); // réactivation après un OnDisable
             Build();
@@ -81,6 +86,7 @@ namespace Gomies.UI
         {
             GameEvents.MatchEnded -= OnMatchEnded;
             GameEvents.PhaseChanged -= OnPhaseChanged;
+            if (OptionsStore.Instance != null) OptionsStore.Instance.ChangedWhat -= OnOptionsChanged;
             Services.Unregister<IMenuHost>(this);
             if (MetaStore.Instance != null)
             {
@@ -111,7 +117,7 @@ namespace Gomies.UI
             catch (Exception e)
             {
                 Debug.LogException(e);
-                Toast("Profil indisponible : " + e.Message);
+                Toast(Loc.T("common.profile_unavailable", e.Message));
             }
         }
 
@@ -126,6 +132,7 @@ namespace Gomies.UI
             _root = _doc.rootVisualElement;
             _root.Clear();
             _root.style.flexGrow = 1;
+            UiTheme.TextScale = OptionsStore.Instance?.TextScale ?? 1f;
             if (font != null) _root.style.unityFontDefinition = FontDefinition.FromFont(font);
             _root.BgGrad(UiTheme.SkyTop, UiTheme.SkyMid, UiTheme.SkyBottom);
 
@@ -153,7 +160,7 @@ namespace Gomies.UI
             _pages = new VisualElement().Fill().NoPick();
             _popups = new VisualElement().Fill().NoPick();
             _toasts = new VisualElement().Abs(0, 220, 0, null).Col(Justify.FlexStart, Align.Center).NoPick();
-            _loading = new VisualElement().Fill().Center().Bg(UiTheme.SkyMid).With(Ui.Text("Chargement…", UiTheme.FontL));
+            _loading = new VisualElement().Fill().Center().Bg(UiTheme.SkyMid).With(Ui.Text(Loc.T("common.loading"), UiTheme.FontL));
             _root.With(_pages, _popups, _toasts, _loading);
             _loading.Show(!_ready);
 
@@ -181,6 +188,31 @@ namespace Gomies.UI
             _safe.style.bottom = sa.yMin * ky;
         }
 
+        /// <summary>Langue, taille du texte ou couleurs changées : tout reconstruire en gardant l'onglet (et les réglages ouverts).</summary>
+        void OnOptionsChanged(OptionsChange change)
+        {
+            if ((change & OptionsChange.Layout) == 0 || _doc == null || _doc.rootVisualElement == null) return;
+            if (_inMatch || _end != null) { _rebuildPending = true; return; }
+            Rebuild();
+        }
+
+        bool _rebuildPending;
+
+        void Rebuild()
+        {
+            _rebuildPending = false;
+            int tab = _tab;
+            bool settingsOpen = _page is SettingsPage;
+            _page?.OnHide();
+            _page = null;
+            _popup = null;
+            _popupQueue.Clear();
+            Build();
+            if (!_ready) return;
+            if (tab >= 0) SelectTab(tab, false);
+            if (settingsOpen) OpenPage(new SettingsPage(this), false);
+        }
+
         // ------------------------------------------------------------------ navigation
         public int CurrentTab => _tab;
 
@@ -202,7 +234,9 @@ namespace Gomies.UI
             UpdatePreviewHost();
         }
 
-        public void OpenPage(MetaPage page)
+        public void OpenPage(MetaPage page) => OpenPage(page, true);
+
+        public void OpenPage(MetaPage page, bool animate)
         {
             ClosePage();
             _page = page;
@@ -211,7 +245,7 @@ namespace Gomies.UI
             page.Root.Fill();
             page.Refresh(Profile);
             page.OnShow();
-            Tween.SlideIn(page.Root, 400f, 0.25f);
+            if (animate) Tween.SlideIn(page.Root, 400f, 0.25f);
             UpdatePreviewHost();
         }
 
@@ -268,17 +302,17 @@ namespace Gomies.UI
             catch (Exception e)
             {
                 Debug.LogException(e);
-                Toast("Action impossible");
+                Toast(Loc.T("common.action_failed"));
                 _busy = false;
                 return;
             }
             _busy = false;
             if (!res.Ok)
             {
-                Toast(res.error, true);
+                Toast(Loc.Error(res.error), true);
                 return;
             }
-            if (!string.IsNullOrEmpty(res.warning)) Toast(res.warning, true);
+            if (!string.IsNullOrEmpty(res.warning)) Toast(Loc.Error(res.warning), true);
             onOk?.Invoke(res);
             ShowEvents(res);
         }
@@ -291,7 +325,7 @@ namespace Gomies.UI
                 {
                     case MetaEventType.LevelUp: ShowPopup(Popups.LevelUp(this, ev)); break;
                     case MetaEventType.League: ShowPopup(Popups.NewLeague(this, ev.league)); break;
-                    case MetaEventType.SlotsFull: Toast("Emplacements pleins : coffre de victoire perdu", true); break;
+                    case MetaEventType.SlotsFull: Toast(Loc.T("home.slots_full"), true); break;
                 }
             }
         }
@@ -339,7 +373,7 @@ namespace Gomies.UI
                 return;
             }
             if (demoMatchWhenNoLauncher) ShowPopup(Popups.DemoMatch(this));
-            else Toast("Le duel n'est pas encore branché", true);
+            else Toast(Loc.T("home.duel_not_wired"), true);
         }
 
         public void BackToMenu()
@@ -397,6 +431,7 @@ namespace Gomies.UI
             _pages.pickingMode = _page != null ? PickingMode.Position : PickingMode.Ignore;
             if (events != null) ShowEvents(events);
             UpdatePreviewHost();
+            if (_rebuildPending) Rebuild();
         }
     }
 }

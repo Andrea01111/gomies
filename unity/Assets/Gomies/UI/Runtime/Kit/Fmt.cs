@@ -1,39 +1,18 @@
 using System;
-using System.Text;
+using Gomies.Options;
 
 namespace Gomies.UI
 {
-    /// <summary>Formats d'affichage (français).</summary>
+    /// <summary>Formats d'affichage, dans la langue courante (délègue à <see cref="Loc"/>).</summary>
     public static class Fmt
     {
-        /// <summary>12345 → « 12 345 » (espace fine insécable).</summary>
-        public static string Num(int n)
-        {
-            if (n > -1000 && n < 1000) return n.ToString();
-            var s = Math.Abs(n).ToString();
-            var sb = new StringBuilder();
-            for (int i = 0; i < s.Length; i++)
-            {
-                if (i > 0 && (s.Length - i) % 3 == 0) sb.Append(' ');
-                sb.Append(s[i]);
-            }
-            return (n < 0 ? "-" : "") + sb;
-        }
+        /// <summary>12345 → « 12 345 » (fr), « 12,345 » (en), « 12.345 » (es).</summary>
+        public static string Num(int n) => Loc.Num(n);
 
-        public static string Signed(int n) => (n > 0 ? "+" : "") + Num(n);
+        public static string Signed(int n) => Loc.Signed(n);
 
-        /// <summary>Durée restante : « 2 h 05 », « 12 min », « 45 s ».</summary>
-        public static string Duration(long ms)
-        {
-            if (ms < 0) ms = 0;
-            long s = (ms + 999) / 1000;
-            if (s < 60) return s + " s";
-            long m = s / 60;
-            if (m < 60) return m + " min" + (m < 10 && s % 60 != 0 ? " " + (s % 60).ToString("00") : "");
-            long h = m / 60;
-            if (h < 24) return h + " h " + (m % 60).ToString("00");
-            return (h / 24) + " j " + (h % 24) + " h";
-        }
+        /// <summary>Durée restante : « 2 h 05 », « 12 min », « 45 s » (selon la langue).</summary>
+        public static string Duration(long ms) => Loc.Duration(ms);
 
         public static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -44,14 +23,6 @@ namespace Gomies.UI
             return day - (now % day);
         }
 
-        public static string Ago(long at, long now)
-        {
-            long m = Math.Max(0, (now - at) / 60000);
-            if (m < 1) return "à l'instant";
-            if (m < 60) return "il y a " + m + " min";
-            long h = m / 60;
-            if (h < 24) return "il y a " + h + " h";
-            return "il y a " + (h / 24) + " j";
-        }
+        public static string Ago(long at, long now) => Loc.Ago(at, now);
     }
 }

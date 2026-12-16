@@ -104,7 +104,7 @@ namespace Gomies.Arena
 
         void FixedUpdate()
         {
-            if (Paused) return;
+            if (Paused || _replica) return;
             float dt = UnityEngine.Time.fixedDeltaTime;
             if (aiEnabled) Ai.Tick(dt);
             Rules.Tick(dt);
@@ -120,7 +120,8 @@ namespace Gomies.Arena
             if (Bowl != null && !Paused)
             {
                 var C = Config.Carousel;
-                float dir = Mathf.Clamp(Mathf.Sin(Rules.Time * Mathf.PI / C.ReverseEvery) * 2.5f, -1f, 1f);
+                float t = _replica ? _replicaTime : Rules.Time;
+                float dir = Mathf.Clamp(Mathf.Sin(t * Mathf.PI / C.ReverseEvery) * 2.5f, -1f, 1f);
                 Bowl.SpinMarks(C.Speed * dir, Config.FlatRadius, UnityEngine.Time.deltaTime);
             }
         }
@@ -268,7 +269,7 @@ namespace Gomies.Arena
 
             if (!go.TryGetComponent<ArenaGomie>(out var ag)) ag = go.AddComponent<ArenaGomie>();
             ag.Init(this, owner, tier, candyIndex, bodyR, visual);
-            GameEvents.RaiseGomieSpawned(owner, tier, go.transform.position);
+            if (!_netSilent) GameEvents.RaiseGomieSpawned(owner, tier, go.transform.position);
             return ag;
         }
 

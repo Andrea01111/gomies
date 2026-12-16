@@ -15,6 +15,8 @@ namespace Gomies.UI
         Lock, Check, ArrowUp, Clock, Pencil, Close, Back,
         Candy, Coral, Castle, Balloon, Crown,
         Antenna, Hat, Glasses, Halo, NoAccessory,
+        Gear, Globe, Eye, Text,
+        Share,
     }
 
     /// <summary>
@@ -441,6 +443,58 @@ namespace Gomies.UI
                     d.Poly(Ink, 47, 60, 53, 60, 55, 72, 45, 72);
                     break;
 
+                case IconKind.Gear:
+                {
+                    // roue dentée : 8 dents trapézoïdales autour d'un disque, moyeu creux
+                    var body = H(0xB9C6E4);
+                    var deep = H(0x6F7FA8);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * Mathf.PI / 4f;
+                        const float w0 = 0.20f, w1 = 0.13f;
+                        d.Poly(deep,
+                            50 + 30 * Mathf.Cos(a - w0), 50 + 30 * Mathf.Sin(a - w0),
+                            50 + 46 * Mathf.Cos(a - w1), 50 + 46 * Mathf.Sin(a - w1),
+                            50 + 46 * Mathf.Cos(a + w1), 50 + 46 * Mathf.Sin(a + w1),
+                            50 + 30 * Mathf.Cos(a + w0), 50 + 30 * Mathf.Sin(a + w0));
+                        d.Poly(body,
+                            50 + 30 * Mathf.Cos(a - w0 * 0.8f), 50 + 30 * Mathf.Sin(a - w0 * 0.8f),
+                            50 + 42 * Mathf.Cos(a - w1 * 0.8f), 50 + 42 * Mathf.Sin(a - w1 * 0.8f),
+                            50 + 42 * Mathf.Cos(a + w1 * 0.8f), 50 + 42 * Mathf.Sin(a + w1 * 0.8f),
+                            50 + 30 * Mathf.Cos(a + w0 * 0.8f), 50 + 30 * Mathf.Sin(a + w0 * 0.8f));
+                    }
+                    d.Circle(50, 50, 34, deep);
+                    d.Circle(50, 50, 30, body);
+                    d.Circle(50, 50, 13, deep);
+                    d.Circle(50, 50, 9, H(0x3A4E7A));
+                    break;
+                }
+
+                case IconKind.Globe:
+                    d.Circle(50, 50, 42, H(0x1B5BB0));
+                    d.Circle(50, 50, 37, H(0x35A8FF));
+                    d.Poly(H(0x59E38B), 30, 26, 46, 22, 50, 34, 40, 44, 42, 56, 30, 60, 22, 46);
+                    d.Poly(H(0x59E38B), 58, 50, 74, 46, 80, 58, 70, 74, 60, 70);
+                    d.Ring(50, 50, 37, 4, new Color(1f, 1f, 1f, 0.55f));
+                    d.Line(new Color(1f, 1f, 1f, 0.55f), 4, 13, 50, 87, 50);
+                    d.Line(new Color(1f, 1f, 1f, 0.55f), 4, 50, 13, 50, 87);
+                    break;
+
+                case IconKind.Eye:
+                    d.Poly(Color.white, 8, 50, 22, 32, 50, 24, 78, 32, 92, 50, 78, 68, 50, 76, 22, 68);
+                    d.Circle(50, 50, 20, H(0x35A8FF));
+                    d.Circle(50, 50, 10, Ink);
+                    d.Circle(56, 44, 5, Color.white);
+                    break;
+
+                case IconKind.Text:
+                    // « Aa » stylisé : grand A + petit a
+                    d.Line(tint, 11, 10, 86, 32, 16, 54, 86);
+                    d.Line(tint, 9, 20, 62, 44, 62);
+                    d.Ring(74, 70, 13, 8, tint);
+                    d.Line(tint, 8, 87, 56, 87, 86);
+                    break;
+
                 case IconKind.Check:
                     d.Line(H(0x1E9E52), 18, 18, 54, 40, 76, 84, 28);
                     d.Line(H(0x59E38B), 11, 18, 52, 40, 74, 84, 26);
@@ -463,6 +517,13 @@ namespace Gomies.UI
                     d.Poly(H(0xFF8CC2), 66, 26, 74, 18, 86, 30, 78, 38);
                     d.Poly(H(0xF7E7C6), 22, 70, 34, 82, 16, 88);
                     d.Poly(Ink, 16, 88, 20, 78, 26, 84);
+                    break;
+
+                case IconKind.Share: // trois nœuds reliés (partage)
+                    d.Line(tint, 9, 70, 24, 30, 50, 70, 76);
+                    d.Circle(30, 50, 15, tint);
+                    d.Circle(70, 24, 15, tint);
+                    d.Circle(70, 76, 15, tint);
                     break;
 
                 case IconKind.Close:

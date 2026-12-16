@@ -1,0 +1,290 @@
+# Gomies: textos en español. Mismas claves que fr.txt (idioma base). Las claves que faltan usan el francés.
+
+app.name = Gomies
+
+# ---- formatos
+fmt.pct = {0} %
+time.s = {0} s
+time.min = {0} min
+time.min_s = {0} min {1}
+time.h_min = {0} h {1}
+time.d_h = {0} d {1} h
+ago.now = ahora mismo
+ago.min = hace {0} min
+ago.h = hace {0} h
+ago.d = hace {0} d
+
+# ---- común
+common.loading = Cargando…
+common.cancel = Cancelar
+common.great = ¡Genial!
+common.max = MÁX.
+common.level = Nivel {0}
+common.level_short = Nv. {0}
+common.gold = Oro
+common.gems = Gemas
+common.xp = XP
+common.reward_xp = +{0} XP
+common.action_failed = Acción imposible
+common.profile_unavailable = Perfil no disponible: {0}
+common.chest = Cofre
+result.win = Victoria
+result.loss = Derrota
+
+# ---- barra de pestañas
+nav.shop = Tienda
+nav.collection = Colección
+nav.home = Combate
+nav.quests = Misiones
+nav.profile = Perfil
+
+# ---- inicio
+home.fight = COMBATE
+home.free_chest = ¡Cofre gratis!
+home.free_chest_in = Cofre gratis en {0}
+home.next_free_in = Próximo cofre gratis en {0}
+home.next_league = Próxima liga › {0}
+home.max_league = ¡Liga máxima alcanzada!
+home.ai_info = Duelo IA · hechizos de la IA nv. {0} · tus cartas: +{1} por nivel
+home.duel_not_wired = El duelo aún no está conectado
+home.slots_full = Huecos llenos: cofre de victoria perdido
+slot.empty = Hueco libre
+slot.unlock = Desbloquear
+slot.open = Abrir
+slot.ready = ¡Listo!
+slot.open_now = ABRIR
+slot.win_to_get = ¡Gana un duelo para conseguir un cofre!
+
+# ---- cofres
+chest.duration = Tiempo de apertura: {0}
+chest.open_for = Abrir · {0}
+reveal.tap_open = Toca para abrir
+reveal.tap_continue = Toca para continuar
+reveal.more.one = Queda {0} · toca para continuar
+reveal.more.other = Quedan {0} · toca para continuar
+reveal.summary = Contenido del cofre
+reveal.can_upgrade = ¡Mejora disponible!
+
+# ---- cartas
+card.bonus = Bonus en duelo: +{0}
+card.stat_line = {0}: {1}
+card.max_level = ¡Nivel máximo alcanzado!
+card.progress.one = {1} / {0} carta
+card.progress.other = {1} / {0} cartas
+card.upgrade = Mejorar · {0}
+card.account_xp = +{0} XP de cuenta
+card.missing.one = Te falta {0} carta: ¡abre cofres!
+card.missing.other = Te faltan {0} cartas: ¡abre cofres!
+
+# ---- colección
+collection.deck = Tu mazo de hechizos
+collection.deck_info = Cada nivel = +{0} de poder en duelo. Mejora con cartas + oro.
+collection.look = Aspecto
+collection.colors = Colores
+collection.accessories = Accesorios
+skin.equipped = Equipado
+skin.equip = Equipar
+skin.unlocks_in = Se desbloquea en {0}
+skin.buy_gold = ¿Comprar este aspecto por {0} de oro?
+skin.buy_gems = ¿Comprar este aspecto por {0} gemas?
+skin.unlocked = ¡{0} desbloqueado!
+
+# ---- tienda
+shop.notice = Tienda ficticia · vista previa de la prueba cerrada · sin pagos reales
+shop.daily = Ofertas del día
+shop.renew = se renuevan en {0}
+shop.chests = Cofres
+shop.gold = Oro
+shop.gems = Gemas
+shop.look = Aspectos
+shop.bought = Comprado
+shop.free = GRATIS
+shop.gift_claimed = ¡Regalo del día recogido!
+shop.buy_cards = ¿Comprar estas cartas por {0} de oro?
+shop.cards_added = ¡Cartas añadidas a tu colección!
+shop.chest_cards.one = ×{0} carta
+shop.chest_cards.other = ×{0} cartas
+shop.open_chest = ¿Abrir este cofre ahora mismo por {0} gemas?
+shop.gold_qty = {0} de oro
+shop.trade = ¿Cambiar {0} gemas por {1} de oro?
+shop.demo_free = demo: gratis
+shop.fake_buy = Compra ficticia: +{0} gemas
+
+# ---- misiones
+quests.title = Misiones del día
+quests.renew = nuevas en {0}
+quests.intro = Juega, fusiona, mejora: cada misión da oro, gemas y XP de cuenta.
+quests.none = Las misiones llegarán en el próximo inicio.
+quests.bonus_done = ¡Bonus del día recogido!
+quests.bonus_goal = Completa las {0} misiones: +{1} gemas
+quests.claim = Recoger
+quests.done = ¡Misión completada!
+quests.bonus_unlocked = ¡Bonus del día desbloqueado!
+
+# ---- perfil
+profile.local_notice = Cuenta local (demo) · la sincronización en línea llegará con el duelo en línea
+profile.sub = Nivel {0} · {1}
+profile.id = ID {0}
+profile.leagues = Camino de ligas
+profile.referral = Padrinazgo: invita a tus amigos
+profile.history = Últimos duelos
+profile.no_history = Aún no hay duelos: ¡te toca jugar!
+profile.language = Idioma
+profile.settings = Ajustes
+profile.reset = Reiniciar el perfil (demo)
+profile.reset_title = ¿Reiniciar?
+profile.reset_msg = Se borrará todo el perfil local (cartas, cofres, trofeos).
+profile.reset_yes = Borrar
+profile.reset_done = Perfil reiniciado
+stat.trophies = Trofeos
+stat.record = Récord
+stat.wins_losses = Victorias / derrotas
+stat.win_rate = Tasa de victorias
+stat.fusions = Fusiones
+stat.best_tier = Mejor nivel
+stat.perfects = Caídas perfectas
+stat.kills = Eliminaciones
+stat.played = Duelos jugados
+stat.final_score = Puntuación final
+stat.damage = Daño infligido
+
+# ---- ligas
+leagues.intro = Gana trofeos para subir de liga: allí la IA lanza sus hechizos con más fuerza. Nunca se baja de liga.
+leagues.ai_level = Hechizos de la IA nv. {0}
+leagues.crown = Desbloquea la corona
+league.new_title = ¡Nueva liga!
+league.new_ai = Ahora la IA lanza sus hechizos al nivel {0}.
+league.crown_unlocked = ¡Corona desbloqueada en Aspecto!
+league.go = ¡Adelante!
+
+# ---- ventanas
+rename.title = Tu apodo
+rename.hint = De 2 a 16 caracteres
+rename.ok = Aceptar
+levelup.title = ¡Subes de nivel!
+levelup.msg = ¡Pasas al nivel {0}!
+demo.title = Duelo de demostración
+demo.msg = El duelo aún no está conectado en esta escena. Simula un resultado para probar la progresión.
+
+# ---- fin de partida
+end.win = ¡VICTORIA!
+end.loss = DERROTA
+end.reason_top_you = ¡Has creado el {0}!
+end.reason_top_ai = La IA ha creado el {0}
+end.reason_forfeit = Abandono
+end.reason_time = Se acabó el tiempo
+end.record = ¡Récord!
+end.slots_full = Huecos llenos
+end.again = REVANCHA
+end.menu = MENÚ
+
+# ---- ajustes
+settings.title = Ajustes
+settings.section_language = Idioma
+settings.section_access = Accesibilidad
+settings.lang_auto = Automático ({0})
+settings.lang_pick = Elegir idioma
+settings.text = Tamaño del texto
+settings.text.small = Pequeño
+settings.text.normal = Normal
+settings.text.large = Grande
+settings.text.xlarge = Muy grande
+settings.text_preview = Vista previa: ¡dos Gomies gemelos se fusionan!
+settings.cv = Modo daltónico
+settings.cv_desc = Colores de equipo adaptados para distinguir bien tu equipo del de la IA.
+settings.cv.off = Desactivado
+settings.cv.protan = Protanopía (rojo)
+settings.cv.deutan = Deuteranopía (verde)
+settings.cv.tritan = Tritanopía (azul)
+settings.you = Tú
+settings.ai = IA
+settings.motion = Reducir animaciones
+settings.motion_desc = Sin rebotes, deslizamientos ni pulsaciones en los menús.
+settings.shake = Reducir sacudidas
+settings.shake_desc = Cámara más estable durante choques y fusiones.
+settings.haptics = Vibración
+settings.haptics_desc = Respuesta háptica en recompensas y momentos clave.
+settings.reset = Restablecer ajustes predeterminados
+settings.reset_done = Ajustes predeterminados restablecidos
+
+# ---- catálogo
+rarity.common = Común
+rarity.rare = Rara
+rarity.epic = Épica
+card.shield.name = Escudo
+card.shield.desc = Burbuja protectora durante la caída.
+card.shield.stat = Duración
+card.turbo.name = Turbo
+card.turbo.desc = Acelera tu caída y tu control.
+card.turbo.stat = Duración
+card.magnet.name = Imán
+card.magnet.desc = Atrae a tus Gomies gemelos para fusionarlos.
+card.magnet.stat = Duración
+card.wave.name = Onda
+card.wave.desc = Onda de choque que empuja y daña al rival.
+card.wave.stat = Daño
+league.prairie = Pradera Caramelo
+league.lagon = Laguna Coral
+league.chateau = Castillo Gelatina
+league.ciel = Cielo de Azúcar
+league.olympe = Olimpo Gomie
+chest.free = Cofre gratis
+chest.wood = Cofre de madera
+chest.silver = Cofre de plata
+chest.gold = Cofre de oro
+chest.magic = Cofre mágico
+skin.c-gelee = Gelatina turquesa
+skin.c-bleu = Azul caramelo
+skin.c-rose = Rosa fresa
+skin.c-jaune = Amarillo limón
+skin.c-violet = Violeta uva
+skin.c-turquoise = Turquesa laguna
+skin.c-orange = Naranja sanguina
+skin.a-none = Sin accesorio
+skin.a-antenna = Antena
+skin.a-hat = Sombrero
+skin.a-glasses = Gafas
+skin.a-crown = Corona
+skin.a-crown.unlock = Liga Olimpo Gomie
+skin.a-halo = Aureola
+price.gems-s = 0,99 €
+price.gems-m = 4,99 €
+price.gems-l = 9,99 €
+quest.play3 = Juega 3 duelos
+quest.win2 = Gana 2 duelos
+quest.fuse15 = Haz 15 fusiones
+quest.perfect3 = Logra 3 caídas perfectas
+quest.kill5 = Elimina 5 Gomies rivales
+quest.tier = Crea un {0} en duelo
+quest.upgrade1 = Mejora una carta
+quest.chest2 = Abre 2 cofres
+tier.0 = P'tit Gom
+tier.1 = Gomit
+tier.2 = Gomie
+tier.3 = Gomax
+tier.4 = Goméga
+tier.5 = Gomzilla
+tier.6 = GOMYSSAH
+
+# ---- errores de las reglas
+err.coffre_indisponible = Cofre no disponible
+err.un_coffre_est_deja_en_cours_d_ouverture = Ya hay un cofre abriéndose
+err.emplacement_vide = Hueco vacío
+err.pas_encore_pret = Aún no está listo
+err.pas_assez_de_gemmes = No tienes suficientes gemas
+err.carte_inconnue = Carta desconocida
+err.niveau_max = Nivel máximo
+err.pas_assez_de_cartes = No tienes suficientes cartas
+err.pas_assez_d_or = No tienes suficiente oro
+err.indisponible = No disponible
+err.deja_possede = Ya lo tienes
+err.non_possede = No lo tienes
+err.deja_achete = Ya comprado
+err.offre_inconnue = Oferta desconocida
+err.pseudo_trop_court = Apodo demasiado corto
+err.quete_inconnue = Misión desconocida
+err.deja_recuperee = Ya recogida
+err.quete_pas_terminee = Misión sin terminar
+err.sauvegarde_impossible_sur_cet_appareil = No se puede guardar en este dispositivo
+err.rien_a_reclamer_pour_l_instant = Nada que reclamar por ahora
+err.rien_a_signaler = Nada que señalar

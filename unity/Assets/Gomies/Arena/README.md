@@ -49,3 +49,11 @@ Les sessions cloud n'ouvrent pas l'éditeur : le cœur est compilé et testé ho
 - Les barrières rebondissent mathématiquement (comme le prototype) : elles n'ont pas de collider.
 - Les sons ne sont pas joués ici : écouter `FxPlayed`.
 - L'IA d'arène rapproche ses paires et les laisse fusionner par le filet de sécurité (8 s), comme le prototype.
+
+## Mode réseau (duel en ligne)
+
+`Runtime/ArenaNet.cs` fait d'`ArenaSimBehaviour` un `INetArena` (contrat dans `Core/Data/NetArenaContracts.cs`), piloté par le module `Online` :
+- **hôte** (siège A) : simulation normale ; les gestes de l'invité arrivent par `ApplyRemoteLanding` / `ApplyRemoteMerge` / `ApplyRemoteDrag`
+  (camp `Ai`, positions ramenées dans la cuvette) et l'état part 10 fois par seconde via `Capture` ;
+- **invité** (siège B) : réplique (`Replica`), pas de physique ; corps cinématiques interpolés depuis `ApplySnapshot`, ses atterrissages
+  et glisser sont envoyés à l'hôte (`LocalLanding`, `LocalDrag`) au lieu d'être simulés. `ArenaRules` suit un glisser par camp.
