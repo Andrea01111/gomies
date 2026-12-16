@@ -286,3 +286,5 @@ err.quete_inconnue = Unknown quest
 err.deja_recuperee = Already claimed
 err.quete_pas_terminee = Quest not finished
 err.sauvegarde_impossible_sur_cet_appareil = Can't save on this device
+err.rien_a_reclamer_pour_l_instant = Nothing to claim yet
+err.rien_a_signaler = Nothing to report

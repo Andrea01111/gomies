@@ -286,3 +286,5 @@ err.quete_inconnue = Misión desconocida
 err.deja_recuperee = Ya recogida
 err.quete_pas_terminee = Misión sin terminar
 err.sauvegarde_impossible_sur_cet_appareil = No se puede guardar en este dispositivo
+err.rien_a_reclamer_pour_l_instant = Nada que reclamar por ahora
+err.rien_a_signaler = Nada que señalar

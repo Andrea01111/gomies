@@ -290,3 +290,5 @@ err.quete_inconnue = Quête inconnue
 err.deja_recuperee = Déjà récupérée
 err.quete_pas_terminee = Quête pas terminée
 err.sauvegarde_impossible_sur_cet_appareil = Sauvegarde impossible sur cet appareil
+err.rien_a_reclamer_pour_l_instant = Rien à réclamer pour l'instant
+err.rien_a_signaler = Rien à signaler
