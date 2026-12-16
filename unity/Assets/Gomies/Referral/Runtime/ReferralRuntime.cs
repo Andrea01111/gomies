@@ -119,6 +119,9 @@ namespace Gomies.Referral
             _token = token;
         }
 
+        // message des règles (français) traduit par l'interface via Loc.Error ; le détail part dans la console
+        const string Unreachable = "Serveur injoignable";
+
         async Task<Reply> Call(string method, string path, Body body)
         {
             try
@@ -132,14 +135,19 @@ namespace Gomies.Referral
                 var tcs = new TaskCompletionSource<bool>();
                 op.completed += _ => tcs.TrySetResult(true);
                 await tcs.Task;
-                if (req.result != UnityWebRequest.Result.Success) return new Reply { error = "Serveur injoignable (HTTP " + req.responseCode + ")" };
+                if (req.result != UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("[Gomies.Referral] " + method + " " + path + " : HTTP " + req.responseCode);
+                    return new Reply { error = Unreachable };
+                }
                 var r = JsonUtility.FromJson<Reply>(req.downloadHandler.text) ?? new Reply();
                 if (string.IsNullOrEmpty(r.error)) r.error = null;
                 return r;
             }
             catch (Exception e)
             {
-                return new Reply { error = "Serveur injoignable (" + e.Message + ")" };
+                Debug.LogWarning("[Gomies.Referral] " + method + " " + path + " : " + e.Message);
+                return new Reply { error = Unreachable };
             }
         }
 

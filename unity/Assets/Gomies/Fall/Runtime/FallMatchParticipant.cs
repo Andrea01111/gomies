@@ -55,6 +55,7 @@ namespace Gomies.Fall
             ai.skill = p.skill;
             ai.landSkill = p.landSkill;
             ai.landError = new Vector2(p.landErrorMin, p.landErrorMax);
+            ai.jumpDelay = p.jumpDelay;
             _matchConfig.match.fallsPerPlayer = s.fallsPerPlayer > 0 ? s.fallsPerPlayer : UnlimitedDrops;
 
             _fall.config = _matchConfig;

@@ -199,7 +199,7 @@ namespace Gomies.Clips
             var snap = SafeReferral()?.Snapshot;
             return await _share.Share(new ShareRequest
             {
-                filePath = clip.path, mime = clip.mime, title = "Partager mon clip Gomies",
+                filePath = clip.path, mime = clip.mime, title = ClipText.T("clip.share_title", "Partager mon clip Gomies"),
                 text = clip.caption, url = snap?.inviteLink,
             });
         }

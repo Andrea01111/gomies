@@ -1,7 +1,7 @@
 {
   "name": "Gomies.Referral.Core",
   "rootNamespace": "Gomies.Referral",
-  "references": [ "Gomies.Core.Data", "Gomies.Meta.Data" ],
+  "references": [ "Gomies.Core.Data", "Gomies.Meta.Data", "Gomies.Options.Data" ],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

@@ -120,5 +120,27 @@ namespace Gomies.Options.Tests
             CollectionAssert.IsEmpty(missing, "fr.txt, à ajouter :\n" + string.Join("\n", missing));
             foreach (var msg in messages) Assert.AreEqual(msg, b[Loc.ErrorKey(msg)], "fr.txt doit reprendre le message tel quel");
         }
+
+        /// <summary>Messages d'erreur du parrainage montrés au joueur (service, serveur simulé, règles du code) : chacun a sa clé err.*.</summary>
+        [Test] public void EveryReferralErrorHasAKey()
+        {
+            var b = Base;
+            var lit = new Regex("\"([^\"]+)\"");
+            var messages = new SortedSet<string>();
+            foreach (var file in Directory.GetFiles(TestTables.ReferralCore, "*.cs"))
+                foreach (var line in File.ReadAllLines(file))
+                    if (line.Contains("Fail(\""))
+                        foreach (Match m in lit.Matches(line)) messages.Add(m.Groups[1].Value);
+            // règles du code (Meta/Data/Referrals.cs) : messages fixes renvoyés tels quels
+            foreach (var line in File.ReadAllLines(Path.Combine(TestTables.MetaData, "Referrals.cs")))
+                if (line.Contains("return \"") && !line.Contains("+"))
+                    foreach (Match m in lit.Matches(line)) messages.Add(m.Groups[1].Value);
+            messages.Add("Le code fait " + Referrals.CodeLength + " caractères");
+            messages.Add("Pas de 0, O, 1 ni I dans un code");
+            Assert.Greater(messages.Count, 8, "messages d'erreur introuvables dans " + TestTables.ReferralCore);
+            var missing = messages.Where(msg => !b.ContainsKey(Loc.ErrorKey(msg))).Select(msg => Loc.ErrorKey(msg) + " = " + msg).ToList();
+            CollectionAssert.IsEmpty(missing, "fr.txt, à ajouter :\n" + string.Join("\n", missing));
+            foreach (var msg in messages) Assert.AreEqual(msg, b[Loc.ErrorKey(msg)], "fr.txt doit reprendre le message tel quel");
+        }
     }
 }

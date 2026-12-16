@@ -62,6 +62,11 @@ namespace Gomies.Fall
         public float DiveCd { get; private set; }
         /// <summary>Cap (rad, convention main.js). Piloté par l'entrée du joueur ; l'IA regarde où elle va.</summary>
         public float Heading;
+        /// <summary>
+        /// s sur le plateau avant le saut automatique (au GO et à chaque relance) ;
+        /// &lt; 0 = Cfg.tube.readyHold et saut immédiat au GO (joueur). Réglé par FallPhase pour l'IA.
+        /// </summary>
+        public float JumpDelay = -1f;
         public bool AutoHeading;
         /// <summary>La trajectoire vise un Gomie nourrissable (marqueur doré).</summary>
         public bool LockOn { get; private set; }
@@ -118,7 +123,13 @@ namespace Gomies.Fall
         /// <summary>GO (ou relance) : saute s'il attend, sinon fait apparaître le lâcher suivant.</summary>
         public void TrySpawn()
         {
-            if (State == FallState.Ready) { Release(); return; }
+            if (State == FallState.Ready)
+            {
+                // GO : l'IA attend son délai de réaction sur le plateau (profil de difficulté)
+                if (JumpDelay > 0f && float.IsPositiveInfinity(_readyT)) _readyT = JumpDelay;
+                else Release();
+                return;
+            }
             if (State == FallState.Falling || State == FallState.Cooldown) return;
             if (DropsLeft <= 0) { State = FallState.Exhausted; Raise(FallEventKind.Exhausted); return; }
             if (_d.arena != null && _d.arena.TotalCount(Owner) >= Cfg.match.capPerPlayer)
@@ -152,7 +163,7 @@ namespace Gomies.Fall
 
             DropsLeft = Mathf.Max(0, DropsLeft - 1);
             State = FallState.Ready;
-            _readyT = hold ? float.PositiveInfinity : Cfg.tube.readyHold;
+            _readyT = hold ? float.PositiveInfinity : JumpDelay >= 0f ? JumpDelay : Cfg.tube.readyHold;
             _hopT = 0f;
             _fuseTargetId = -1;
             _landOnId = -1;

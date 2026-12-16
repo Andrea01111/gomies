@@ -49,6 +49,17 @@ namespace Gomies.Fall
             return m;
         }
 
+        static Material _streak;
+        /// <summary>Lignes de vitesse : Gomies/Glow additif, couleur par particule.</summary>
+        public static Material Streak()
+        {
+            if (_streak) return _streak;
+            var sh = Shader.Find("Gomies/Glow") ?? Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? GlowShader;
+            _streak = new Material(sh) { name = "FallStreak", enableInstancing = true };
+            SetColor(_streak, Color.white);
+            return _streak;
+        }
+
         static Material _particle;
         /// <summary>Matériau de particules qui lit la couleur par particule (gouttes de gelée).</summary>
         public static Material Particle()

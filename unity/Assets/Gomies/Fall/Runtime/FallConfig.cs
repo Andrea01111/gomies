@@ -81,6 +81,8 @@ namespace Gomies.Fall
             public float landSkill = 0.5f;
             public Vector2 landError = new Vector2(1.2f, 2.8f);
             [Tooltip("altitude au-dessus de la sortie où l'IA passe en visée")] public float aimAbove = 25f;
+            [Tooltip("s sur le plateau avant que l'IA saute (au GO et après chaque atterrissage) ; < 0 = readyHold comme le joueur")]
+            public float jumpDelay = 0.6f;
         }
 
         [Serializable]

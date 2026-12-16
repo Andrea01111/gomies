@@ -81,16 +81,16 @@ namespace Gomies.Clips
             switch (kind)
             {
                 case HighlightKind.Fusion:
-                    if (value >= Tiers.FinalTier) return "GOMYSSAH !";
-                    return "Fusion en " + Tiers.All[Math.Max(0, Math.Min(Tiers.Count - 1, value))].Name + " !";
-                case HighlightKind.Gomyssah: return "GOMYSSAH !";
-                case HighlightKind.Victory: return "Victoire !";
-                case HighlightKind.Defeat: return "Quel duel !";
-                case HighlightKind.Comeback: return "Remontada !";
-                case HighlightKind.Kill: return "Élimination !";
-                case HighlightKind.Perfect: return "Chute parfaite !";
-                case HighlightKind.Spell: return "Sort !";
-                default: return "Moment fort !";
+                    if (value >= Tiers.FinalTier) return ClipText.T("clip.hl.gomyssah", "GOMYSSAH !");
+                    return ClipText.T("clip.hl.fusion", "Fusion en {0} !", Tiers.All[Math.Max(0, Math.Min(Tiers.Count - 1, value))].Name);
+                case HighlightKind.Gomyssah: return ClipText.T("clip.hl.gomyssah", "GOMYSSAH !");
+                case HighlightKind.Victory: return ClipText.T("clip.hl.victory", "Victoire !");
+                case HighlightKind.Defeat: return ClipText.T("clip.hl.defeat", "Quel duel !");
+                case HighlightKind.Comeback: return ClipText.T("clip.hl.comeback", "Remontada !");
+                case HighlightKind.Kill: return ClipText.T("clip.hl.kill", "Élimination !");
+                case HighlightKind.Perfect: return ClipText.T("clip.hl.perfect", "Chute parfaite !");
+                case HighlightKind.Spell: return ClipText.T("clip.hl.spell", "Sort !");
+                default: return ClipText.T("clip.hl.moment", "Moment fort !");
             }
         }
     }

@@ -2,7 +2,8 @@
   "name": "Gomies.Clips.Core",
   "rootNamespace": "Gomies.Clips",
   "references": [
-    "Gomies.Core.Data"
+    "Gomies.Core.Data",
+    "Gomies.Options.Data"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
