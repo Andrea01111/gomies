@@ -57,7 +57,7 @@ async Task Player(int n)
 {
     try
     {
-        var auth = await Call<AuthReply>("auth/guest", HttpMethod.Post, "/auth/guest", new { deviceId = "load-" + Guid.NewGuid().ToString("N") }, null);
+        var auth = await Call<AuthReply>("auth/guest", HttpMethod.Post, "/auth/guest", new GuestBody { deviceId = "load-" + Guid.NewGuid().ToString("N") }, null);
         if (auth?.session == null) return;
         string tok = auth.session.token;
         var me = await Call<RuleResultWire>("GET /me", HttpMethod.Get, "/me", null, tok);
@@ -183,3 +183,4 @@ foreach (var kv in lat.OrderBy(k => k.Key))
 Console.WriteLine("Verdicts : " + string.Join(", ", verdicts.Select(k => $"{k.Key} {k.Value}")));
 Console.WriteLine(errors.IsEmpty ? "Erreurs : aucune" : "Erreurs :\n  " + string.Join("\n  ", errors.Select(k => $"{k.Value} × {k.Key}")));
 return errors.IsEmpty && counted == players ? 0 : 1;
+sealed class GuestBody { public string deviceId; }
