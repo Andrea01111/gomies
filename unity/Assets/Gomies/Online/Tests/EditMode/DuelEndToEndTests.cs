@@ -149,8 +149,9 @@ namespace Gomies.Online.Tests
             // les deux profils passent par le serveur (OnlineProfileAdapter, comme MetaStore en jeu)
             var adA = Adapter(_a);
             var adB = Adapter(_b);
-            Assert.AreEqual(0, adA.Load().Result.trophies);
-            adB.Load().Wait();
+            // résultat appliqué par le serveur dès le verdict : le perdant ne peut pas l'esquiver en ne rapportant pas
+            Assert.AreEqual(Catalog.TrophiesWin, adA.Load().Result.trophies);
+            Assert.AreEqual(1, adB.Load().Result.stats.played);
             var claimA = new MatchResult { win = false, mode = "ranked", matchId = _a.ticket.matchId, online = true }; // mensonge : ignoré
             var resA = adA.Run(MetaActions.ReportMatch, new ActionArgs { result = claimA }).Result;
             var resB = adB.Run(MetaActions.ReportMatch, new ActionArgs { result = new MatchResult { win = true, mode = "ranked", matchId = _b.ticket.matchId, online = true } }).Result;

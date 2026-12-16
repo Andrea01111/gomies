@@ -10,6 +10,10 @@
 //  · une partie classée ne compte que si le serveur a émis son ticket,
 //    une seule fois, et son résultat vient de l'arbitre (journal du
 //    relais en ligne, journal rejoué contre un bot), pas du client ;
+//  · ce résultat est appliqué AU VERDICT, aux deux joueurs, sans
+//    attendre leur rapport : couper l'appli ne fait pas esquiver une
+//    défaite. Contre un bot, pas de rapport dans les temps = défaite ;
+//  · parrainage : code d'un vrai compte, amis confirmés comptés ici ;
 //  · le matchmaking lit les trophées du profil serveur, pas ceux annoncés ;
 //  · duels amicaux contre l'IA : statistiques bornées et cadence limitée.
 // ============================================================
@@ -36,6 +40,14 @@ namespace Gomies.Online.Server
         public IAccountRepository Accounts = new MemoryAccountRepository();
         public IProfileRepository Profiles = new MemoryProfileRepository();
         public IIdentityVerifier Identity = new DevIdentityVerifier();
+        public ISessionRepository Sessions = new MemorySessionRepository();
+        public IReferralLedger Referrals = new MemoryReferralLedger();
+        /// <summary>Partie contre un bot sans rapport ce délai après la durée réglementaire : défaite (ms).</summary>
+        public long SoloReportGraceMs = 300_000;
+        /// <summary>Une partie jugée reste en mémoire ce délai (rapports tardifs), puis seul son résultat appliqué subsiste (ms).</summary>
+        public long MatchRetentionMs = 600_000;
+        /// <summary>Signalements de l'arbitre avant bannissement automatique (0 = jamais).</summary>
+        public int AutoBanFlags;
         /// <summary>Choix de l'hôte (null = tirage au sort). Mode simulé : le rival local est toujours l'invité.</summary>
         public Func<string, string, bool> FirstIsHost;
     }
@@ -45,9 +57,40 @@ namespace Gomies.Online.Server
         public PlayerProfile profile;
         public long revision;
         public bool imported;
-        /// <summary>matchId → résultat déjà appliqué (rapport idempotent).</summary>
-        public readonly Dictionary<string, RuleResultWire> reported = new Dictionary<string, RuleResultWire>();
+        /// <summary>matchId → résultat déjà appliqué (rapport idempotent), sans le profil (rattaché à la lecture).</summary>
+        public Dictionary<string, RuleResultWire> reported = new Dictionary<string, RuleResultWire>();
+        /// <summary>Ordre d'arrivée de `reported`, pour n'en garder que les derniers.</summary>
+        public List<string> reportedOrder = new List<string>();
         public long lastFriendlyAt = long.MinValue / 2;
+
+        public const int MaxReported = 64;
+
+        public void Remember(string matchId, RuleResultWire wire)
+        {
+            var copy = RuleResultWireCopy.WithoutProfile(wire);
+            if (!reported.ContainsKey(matchId)) reportedOrder.Add(matchId);
+            reported[matchId] = copy;
+            while (reportedOrder.Count > MaxReported) { reported.Remove(reportedOrder[0]); reportedOrder.RemoveAt(0); }
+        }
+
+        /// <summary>Résultat déjà appliqué, avec le profil et la révision actuels.</summary>
+        public RuleResultWire Recall(string matchId)
+        {
+            if (string.IsNullOrEmpty(matchId) || !reported.TryGetValue(matchId, out var w)) return null;
+            var copy = RuleResultWireCopy.WithoutProfile(w);
+            copy.profile = profile;
+            copy.revision = revision;
+            return copy;
+        }
+    }
+
+    static class RuleResultWireCopy
+    {
+        public static RuleResultWire WithoutProfile(RuleResultWire w) => new RuleResultWire
+        {
+            error = w.error, warning = w.warning, revision = w.revision, fresh = w.fresh, pending = w.pending, chest = w.chest,
+            hasLoot = w.hasLoot, loot = w.loot, hasRewards = w.hasRewards, rewards = w.rewards, events = w.events,
+        };
     }
 
     public interface IProfileRepository
@@ -74,6 +117,7 @@ namespace Gomies.Online.Server
         public DuelVerdict verdict;
         public DuelStats stats;
         public float duration;
+        public long issuedAt, judgedAt = -1;
         public readonly TaskCompletionSource<bool> judged = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -86,8 +130,10 @@ namespace Gomies.Online.Server
         readonly IProfileRepository _profiles;
         readonly IClock _clock;
         readonly Random _rng = new Random();
+        readonly IReferralLedger _referrals;
         readonly Dictionary<string, IssuedMatch> _matches = new Dictionary<string, IssuedMatch>();
         readonly object _lock = new object();
+        long _nextPurge;
 
         /// <summary>Journal serveur (rejets de l'arbitre, désaccords) : Console en production.</summary>
         public Action<string> Log = _ => { };
@@ -97,7 +143,12 @@ namespace Gomies.Online.Server
             Options = options ?? new GameServerOptions();
             _clock = clock ?? SystemClock.Instance;
             _profiles = Options.Profiles;
-            Accounts = new ServerAccounts(Options.Accounts, Options.Identity, _clock);
+            _referrals = Options.Referrals ?? new MemoryReferralLedger();
+            Accounts = new ServerAccounts(Options.Accounts, Options.Identity, _clock, Options.Secret, Options.Sessions)
+            {
+                AutoBanFlags = Options.AutoBanFlags,
+                Log = m => Log(m),
+            };
             Matchmaking = new ServerMatchmaking(_clock) { PairFound = OnPair, BotFill = OnBot };
             Relay = new DuelRelay(_clock, Options.Secret);
             Relay.Judged += OnJudged;
@@ -107,7 +158,17 @@ namespace Gomies.Online.Server
         {
             Matchmaking.Tick();
             Relay.Tick();
+            ExpireMatches();
+            long now = _clock.NowMs;
+            if (now >= _nextPurge)
+            {
+                _nextPurge = now + 60_000;
+                Accounts.Purge();
+            }
         }
+
+        /// <summary>Parties en mémoire (surveillance, tests).</summary>
+        public int IssuedCount { get { lock (_lock) return _matches.Count; } }
 
         double Rand() { lock (_rng) return _rng.NextDouble(); }
 
@@ -128,6 +189,7 @@ namespace Gomies.Online.Server
                 p.id = accountId;
                 r = new ProfileRecord { profile = Quests.Refresh(Rules.RefreshShop(p, now, Rand), now, Rand), revision = 1 };
                 _profiles.Save(accountId, r);
+                _referrals.Register(Referrals.CodeFor(accountId), accountId);
             }
             fresh = !r.imported && r.profile.stats.played == 0 && r.profile.trophies == 0;
             return r;
@@ -170,6 +232,31 @@ namespace Gomies.Online.Server
             lock (_lock)
             {
                 var r = Record(accountId, out _);
+                switch (action)
+                {
+                    case MetaActions.RedeemReferral:
+                    {
+                        // le code doit être celui d'un vrai compte (le client sait fabriquer des codes bien formés)
+                        string code = Referrals.Normalize(args.referralCode ?? "");
+                        string owner = _referrals.OwnerOf(code);
+                        if (owner == accountId) return Error(accountId, "C'est ton propre code !");
+                        if (owner == null) return Error(accountId, "Code inconnu");
+                        var res = Apply(accountId, r, action, args);
+                        if (res.Ok) _referrals.Link(accountId, code);
+                        return res;
+                    }
+                    case MetaActions.ReferralQualified:
+                    {
+                        // MarkQualified vérifie le niveau du profil SERVEUR
+                        var res = Apply(accountId, r, action, args);
+                        if (res.Ok) _referrals.Qualify(accountId);
+                        return res;
+                    }
+                    case MetaActions.ClaimReferral:
+                        // le nombre d'amis confirmés vient du registre, jamais de la requête
+                        args.referralConfirmed = _referrals.CountQualified(Referrals.CodeFor(accountId));
+                        break;
+                }
                 return Apply(accountId, r, action, args);
             }
         }
@@ -177,8 +264,15 @@ namespace Gomies.Online.Server
         RuleResultWire Apply(string accountId, ProfileRecord r, string action, ActionArgs args)
         {
             RuleResult res;
+            if (string.IsNullOrEmpty(action) || action.Length > 64) return Error(accountId, "Action inconnue");
             try { res = ActionTable.Execute(r.profile, action, args, _clock.NowMs, Rand); }
             catch (ArgumentException e) { return new RuleResultWire { profile = r.profile, revision = r.revision, error = e.Message }; }
+            catch (Exception e)
+            {
+                // arguments absurdes (index, null…) : refus propre, jamais d'erreur 500 ni de profil à moitié modifié
+                Log($"[actions] {accountId} {action} : {e.GetType().Name} {e.Message}");
+                return new RuleResultWire { profile = r.profile, revision = r.revision, error = "Action invalide" };
+            }
             if (!res.Ok) return RuleResultWire.From(res, r.revision);
             res.profile = Rules.GrantLeagueUnlocks(res.profile);
             res.profile.id = accountId;
@@ -195,36 +289,104 @@ namespace Gomies.Online.Server
             if (!ranked) return Friendly(accountId, claim);
 
             IssuedMatch m;
-            int seat;
             lock (_lock)
             {
                 var r = Record(accountId, out _);
-                if (!string.IsNullOrEmpty(claim.matchId) && r.reported.TryGetValue(claim.matchId, out var again)) return again;
+                var again = r.Recall(claim.matchId);
+                if (again != null) return again;
                 if (string.IsNullOrEmpty(claim.matchId) || !_matches.TryGetValue(claim.matchId, out m))
                     return Error(accountId, "Partie classée inconnue du serveur");
-                seat = Array.IndexOf(m.accounts, accountId);
-                if (seat < 0) return Error(accountId, "Cette partie n'est pas la tienne");
+                if (Array.IndexOf(m.accounts, accountId) < 0) return Error(accountId, "Cette partie n'est pas la tienne");
             }
             if (m.verdict == null && Options.ReportWaitMs > 0)
                 await Task.WhenAny(m.judged.Task, Task.Delay(Options.ReportWaitMs));
             lock (_lock)
             {
                 var r = Record(accountId, out _);
-                if (r.reported.TryGetValue(m.matchId, out var again)) return again;
+                var again = r.Recall(m.matchId);
+                if (again != null) return again;
                 if (m.verdict == null) return new RuleResultWire { profile = r.profile, revision = r.revision, pending = true, error = "Résultat en cours de validation" };
-                if (!m.verdict.Counts)
-                {
-                    var none = new RuleResultWire { profile = r.profile, revision = r.revision, hasRewards = true, warning = "Partie annulée : ni gain ni perte" };
-                    r.reported[m.matchId] = none;
-                    return none;
-                }
-                var result = m.verdict.ResultFor((DuelSeat)seat, m.stats, m.names[1 - seat], m.duration > 0 ? m.duration : claim.duration);
-                var wire = Apply(accountId, r, MetaActions.ReportMatch, new ActionArgs { result = result });
+                return Settle(m, Array.IndexOf(m.accounts, accountId));
+            }
+        }
+
+        /// <summary>
+        /// Applique le verdict au profil d'un siège, une seule fois (appelé au verdict ; le rapport du client ne fait que relire).
+        /// Appelant : sous _lock.
+        /// </summary>
+        RuleResultWire Settle(IssuedMatch m, int seat)
+        {
+            string accountId = m.accounts[seat];
+            var r = Record(accountId, out _);
+            var again = r.Recall(m.matchId);
+            if (again != null) return again;
+            RuleResultWire wire;
+            if (!m.verdict.Counts)
+            {
+                wire = new RuleResultWire { profile = r.profile, revision = r.revision, hasRewards = true, warning = "Partie annulée : ni gain ni perte" };
+            }
+            else
+            {
+                float duration = m.duration > 0 ? m.duration : m.setup.duration;
+                var result = m.verdict.ResultFor((DuelSeat)seat, m.stats, m.names[1 - seat], duration);
+                wire = Apply(accountId, r, MetaActions.ReportMatch, new ActionArgs { result = result });
                 if (m.verdict.status == VerdictStatus.Rejected && m.verdict.winner != (DuelSeat)seat)
                     wire.warning = "Résultat refusé par l'arbitre";
-                r.reported[m.matchId] = wire;
-                return wire;
             }
+            r.Remember(m.matchId, wire);
+            _profiles.Save(accountId, r);
+            return wire;
+        }
+
+        /// <summary>Verdict connu : profils des humains mis à jour tout de suite.</summary>
+        void SettleAll(IssuedMatch m)
+        {
+            lock (_lock)
+            {
+                m.judgedAt = _clock.NowMs;
+                for (int s = 0; s < 2; s++)
+                    if (m.accounts[s] != null && m.accounts[s] != BotAccount) Settle(m, s);
+            }
+            m.judged.TrySetResult(true);
+        }
+
+        const string BotAccount = "bot";
+
+        /// <summary>Bots sans rapport → défaite ; parties jugées anciennes → oubliées (leur résultat reste dans les profils).</summary>
+        void ExpireMatches()
+        {
+            long now = _clock.NowMs;
+            List<IssuedMatch> late = null;
+            lock (_lock)
+            {
+                List<string> gone = null;
+                foreach (var m in _matches.Values)
+                {
+                    if (m.verdict != null)
+                    {
+                        if (m.judgedAt >= 0 && now - m.judgedAt > Options.MatchRetentionMs) (gone ??= new List<string>()).Add(m.matchId);
+                        continue;
+                    }
+                    long limit = (long)(m.setup.duration * 1000f) + Options.SoloReportGraceMs;
+                    if (!m.online && now - m.issuedAt > limit)
+                    {
+                        // l'appli coupée en pleine défaite ne la fait pas disparaître
+                        m.verdict = new DuelVerdict
+                        {
+                            matchId = m.matchId, status = VerdictStatus.Forfeit, winner = DuelSeat.B,
+                            reason = MatchReasonsWire.Forfeit, note = "aucun rapport dans les temps",
+                        };
+                        m.stats = new DuelStats();
+                        (late ??= new List<IssuedMatch>()).Add(m);
+                    }
+                    else if (m.online && now - m.issuedAt > limit + 3_600_000)
+                    {
+                        (gone ??= new List<string>()).Add(m.matchId); // salle perdue (ne devrait pas arriver : le relais tranche toujours)
+                    }
+                }
+                if (gone != null) foreach (var id in gone) _matches.Remove(id);
+            }
+            if (late != null) foreach (var m in late) SettleAll(m);
         }
 
         RuleResultWire Friendly(string accountId, MatchResult claim)
@@ -295,7 +457,7 @@ namespace Gomies.Online.Server
             var setup = Defaults();
             setup.matchId = id; setup.seed = seed; setup.online = true;
             Relay.Open(id, setup, qa.accountId, qb.accountId, cardA, cardB);
-            var m = new IssuedMatch { matchId = id, online = true, setup = setup };
+            var m = new IssuedMatch { matchId = id, online = true, setup = setup, issuedAt = _clock.NowMs };
             m.accounts[0] = qa.accountId; m.accounts[1] = qb.accountId;
             m.names[0] = cardA.name; m.names[1] = cardB.name;
             lock (_lock) _matches[id] = m;
@@ -316,8 +478,8 @@ namespace Gomies.Online.Server
             var t = ServerMatchmaking.BotTicket(id, q.request, Matchmaking.NewSeed(), Defaults());
             var setup = Defaults();
             setup.matchId = id; setup.seed = t.seed;
-            var m = new IssuedMatch { matchId = id, online = false, setup = setup };
-            m.accounts[0] = q.accountId; m.accounts[1] = "bot";
+            var m = new IssuedMatch { matchId = id, online = false, setup = setup, issuedAt = _clock.NowMs };
+            m.accounts[0] = q.accountId; m.accounts[1] = BotAccount;
             m.names[0] = q.request.playerName; m.names[1] = t.opponent.name;
             lock (_lock) _matches[id] = m;
             return t;
@@ -332,15 +494,27 @@ namespace Gomies.Online.Server
             {
                 if (!_matches.TryGetValue(report.matchId ?? "", out m) || m.online || m.accounts[0] != accountId) return null;
                 if (m.verdict != null) return m.verdict;
-                m.verdict = DuelReferee.JudgeSolo(m.matchId, report, RefereeLimits.For(m.setup), out m.stats);
-                m.duration = report.duration;
+                var lim = RefereeLimits.For(m.setup);
+                m.verdict = DuelReferee.JudgeSolo(m.matchId, report, lim, out m.stats);
+                // une partie ne se finit pas plus vite que le temps réel : journal daté au-delà du temps écoulé = fabriqué
+                float elapsed = (_clock.NowMs - m.issuedAt) / 1000f;
+                float last = 0f;
+                if (report.events != null) foreach (var e in report.events) last = Math.Max(last, e.t);
+                last = Math.Max(last, report.duration);
+                if (m.verdict.status != VerdictStatus.Rejected && last > elapsed + lim.slack)
+                {
+                    m.verdict.status = VerdictStatus.Rejected;
+                    m.verdict.winner = DuelSeat.B;
+                    m.verdict.note = $"journal de {last:0.#} s rapporté {elapsed:0.#} s après le début";
+                }
+                m.duration = Math.Min(report.duration, elapsed);
             }
             if (m.verdict.status == VerdictStatus.Rejected)
             {
                 Accounts.Flag(accountId);
                 Log($"[arbitre] {m.matchId} ({accountId}) rejeté : {m.verdict.note}");
             }
-            m.judged.TrySetResult(true);
+            SettleAll(m);
             return m.verdict;
         }
 
@@ -353,7 +527,7 @@ namespace Gomies.Online.Server
             m.duration = room.startAt >= 0 ? Math.Max(0f, (room.endAt - room.startAt) / 1000f) : 0f;
             if (room.verdict.status == VerdictStatus.Rejected) Accounts.Flag(room.accounts[0]);
             if (!string.IsNullOrEmpty(room.verdict.note)) Log($"[arbitre] {room.matchId} : {room.verdict.status} — {room.verdict.note}");
-            m.judged.TrySetResult(true);
+            SettleAll(m);
         }
 
         /// <summary>Le compte a-t-il une partie émise en attente (tests, support) ?</summary>

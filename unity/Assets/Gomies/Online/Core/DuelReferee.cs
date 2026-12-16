@@ -296,7 +296,8 @@ namespace Gomies.Online
             }
             if (report.reason == MatchReasonsWire.Forfeit)
             {
-                v.status = VerdictStatus.Forfeit; v.winner = report.winner; v.reason = MatchReasonsWire.Forfeit;
+                // contre un bot, seul le joueur (siège A) peut abandonner : un « abandon du bot » serait une victoire gratuite
+                v.status = VerdictStatus.Forfeit; v.winner = DuelSeat.B; v.reason = MatchReasonsWire.Forfeit;
                 return v;
             }
             var win = Decide(stats, report.events, out string reason);

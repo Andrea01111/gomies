@@ -16,7 +16,13 @@ namespace Gomies.ServerHost
     /// GOMIES_SECRET       clé HMAC des jetons de salle (≥ 32 caractères ; obligatoire hors développement)
     /// GOMIES_PUBLIC_URL   adresse publique du serveur, ex. https://api.gomies.example (sert à annoncer wss://…/duel)
     /// GOMIES_RELAY_URL    adresse du relais si elle diffère (relais sur d'autres nœuds)
-    /// GOMIES_DEV_IDENTITY true = accepte « sim:&lt;sujet&gt; » comme identité Apple/Google (défaut : vrai en Development)
+    /// GOMIES_DEV_IDENTITY true = accepte « sim:&lt;sujet&gt; » comme identité Apple/Google (défaut : vrai en Development, interdit en Production)
+    /// GOMIES_DB           fichier SQLite (défaut gomies.db) ; « memory » = tout en mémoire (perdu au redémarrage)
+    /// GOMIES_TRUSTED_PROXIES  adresses des proxys (virgules) dont on croit X-Forwarded-For (sinon l'IP vue est celle du proxy)
+    /// GOMIES_RATE_IP / _AUTH / _ACCOUNT  requêtes par minute : par IP, sur /auth/* par IP, par compte connecté
+    /// GOMIES_WS_PER_IP    connexions WebSocket simultanées par IP
+    /// GOMIES_AUTOBAN_FLAGS  signalements de l'arbitre avant bannissement automatique (0 = jamais)
+    /// GOMIES_ADMIN_KEY    clé (≥ 32 caractères) des routes /admin (modération) ; absente = routes coupées
     /// </summary>
     public sealed class ServerSettings
     {
@@ -24,6 +30,10 @@ namespace Gomies.ServerHost
         public bool GeneratedSecret;
         public string RelayUrl;
         public bool DevIdentity;
+        public string Database = "gomies.db";
+        public string[] TrustedProxies = new string[0];
+        public int RateIp = 300, RateAuth = 20, RateAccount = 240, WsPerIp = 8, AutoBanFlags;
+        public string AdminKey;
 
         public static ServerSettings From(IConfiguration cfg, IHostEnvironment env)
         {
@@ -50,7 +60,31 @@ namespace Gomies.ServerHost
 
             string dev = cfg["GOMIES_DEV_IDENTITY"];
             s.DevIdentity = string.IsNullOrEmpty(dev) ? env.IsDevelopment() : dev == "1" || dev.Equals("true", StringComparison.OrdinalIgnoreCase);
+            if (s.DevIdentity && env.IsProduction())
+                throw new InvalidOperationException("GOMIES_DEV_IDENTITY est interdit en Production : n'importe qui pourrait se connecter à n'importe quel compte lié.");
+
+            s.Database = string.IsNullOrWhiteSpace(cfg["GOMIES_DB"]) ? "gomies.db" : cfg["GOMIES_DB"].Trim();
+            s.TrustedProxies = (cfg["GOMIES_TRUSTED_PROXIES"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            s.RateIp = Int(cfg, "GOMIES_RATE_IP", s.RateIp, 1);
+            s.RateAuth = Int(cfg, "GOMIES_RATE_AUTH", s.RateAuth, 1);
+            s.RateAccount = Int(cfg, "GOMIES_RATE_ACCOUNT", s.RateAccount, 1);
+            s.WsPerIp = Int(cfg, "GOMIES_WS_PER_IP", s.WsPerIp, 1);
+            s.AutoBanFlags = Int(cfg, "GOMIES_AUTOBAN_FLAGS", 0, 0);
+            string admin = cfg["GOMIES_ADMIN_KEY"];
+            if (!string.IsNullOrEmpty(admin))
+            {
+                if (admin.Length < 32) throw new InvalidOperationException("GOMIES_ADMIN_KEY doit faire au moins 32 caractères.");
+                s.AdminKey = admin;
+            }
             return s;
+        }
+
+        static int Int(IConfiguration cfg, string key, int fallback, int min)
+        {
+            string v = cfg[key];
+            if (string.IsNullOrEmpty(v)) return fallback;
+            if (!int.TryParse(v, out int n) || n < min) throw new InvalidOperationException($"{key} doit être un entier ≥ {min}.");
+            return n;
         }
     }
 

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests hors éditeur (NUnitLite) : les tests EditMode du module Online d'Unity
+    + ceux propres au serveur (persistance SQLite, limites). Lancer :
+      dotnet run (option project = server/tests) ; filtre : option where de NUnitLite, voir server/README.md
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Gomies.Online.Tests</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CS0649;CS0414;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Gomies.Server.csproj" />
+    <Compile Include="../../unity/Assets/Gomies/Online/Tests/EditMode/*.cs" Link="Unity/%(Filename)%(Extension)" />
+    <!-- pont profil ↔ serveur utilisé par les tests de bout en bout (C# pur malgré son dossier Runtime) -->
+    <Compile Include="../../unity/Assets/Gomies/Meta/Runtime/OnlineProfileAdapter.cs;../../unity/Assets/Gomies/Meta/Runtime/ProfileContracts.cs" Link="Unity/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

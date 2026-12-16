@@ -150,6 +150,8 @@ namespace Gomies.Online.Tests
             arena.Land(Owner.Ai, 0, 0);
             var st = new DuelStats(); DuelReferee.Replay(rep.events, RefereeLimits.For(new MatchSetup()), st);
             rep.scoreA = st.score[0]; rep.scoreB = st.score[1];
+            // un journal de 180 s ne peut pas arriver avant 180 s de jeu
+            _clock.Advance(181_000);
             var verdict = _server.SubmitSolo(_acc, rep);
             Assert.AreEqual(VerdictStatus.Confirmed, verdict.status, verdict.note);
 
