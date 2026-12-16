@@ -1,0 +1,22 @@
+{
+  "name": "Gomies.Editor",
+  "rootNamespace": "Gomies.EditorTools",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Rendering",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

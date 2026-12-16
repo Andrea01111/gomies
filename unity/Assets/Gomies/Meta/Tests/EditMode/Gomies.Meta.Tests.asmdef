@@ -1,0 +1,27 @@
+{
+  "name": "Gomies.Meta.Tests",
+  "rootNamespace": "Gomies.Meta.Tests",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Meta.Data",
+    "Gomies.Meta"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

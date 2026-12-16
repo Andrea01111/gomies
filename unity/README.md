@@ -1,0 +1,271 @@
+# Gomies — projet Unity
+
+Portage du prototype Three.js (`prototype/`) vers Unity, mobile d'abord.
+Le prototype reste la référence de gameplay tant que le portage n'est pas terminé.
+
+- **Unity 6.7 LTS** (`6000.7.x`), **URP 17.x**, portrait 9:16, Android + iOS.
+- Packages : URP, glTFast (import des `.glb`), Input System, Test Framework (voir `Packages/manifest.json`).
+  URP est un paquet « cœur » : Unity aligne sa version sur l'éditeur à l'ouverture.
+
+## Premier lancement (éditeur)
+
+1. Unity Hub > Add > choisir le dossier `unity/`. Ouvrir avec Unity 6.7 LTS (si Hub propose une autre 6.x, accepter : les paquets se mettent à jour).
+2. Attendre l'import (glTFast importe les `.glb` de `Assets/Gomies/Art/Models`).
+3. Menu **Gomies > Setup > Tout configurer**. Le menu :
+   - crée l'asset URP mobile (`Assets/Gomies/Settings/`) et l'assigne (Graphics + Quality) ;
+   - écrit les couches physiques (voir « Couches »), la gravité `-30`, le pas fixe `1/120` ;
+   - règle le Player (portrait, nom, identifiant `com.gomies.game`, IL2CPP, ARM64) ;
+   - crée `GameConfig`, `ModelLibrary` (liste des `.glb`), le ciel, le post-process (ACES + exposition 1.22 comme le prototype, léger bloom)
+     et les scènes `Main.unity` (vide, points d'ancrage `[Fall]`, `[Arena]`, `[UI]`) et `Showcase.unity` (vitrine de validation), ajoutées aux Build Settings.
+4. Ouvrir `Showcase.unity`, Play. Voir « Valider le socle » plus bas.
+
+Chaque étape existe aussi seule dans le menu **Gomies > Setup** (relançable sans risque).
+
+## Arborescence et modules
+
+Une **asmdef par module**, pas d'asmdef racine. Chaque module vit dans `Assets/Gomies/<Module>/`
+(`Runtime/`, `Tests/EditMode/`, `Tests/PlayMode/`) avec le namespace `Gomies.<Module>`.
+
+| Dossier | asmdef | Rôle | Propriétaire |
+|---|---|---|---|
+| `Core/Data` | `Gomies.Core.Data` (C# pur, `noEngineReferences`) | `Owner`, `Tiers`, `MatchResult` | socle |
+| `Core/Runtime` | `Gomies.Core` | `GameEvents`, contrats (`IArenaSim`, `ICameraTarget`, `ISpellLevels`), `Services`, `Layers`, `ShaderIds`, `Palette`, `GameConfig`, `GameBootstrap` | socle |
+| `Meta/Runtime` | `Gomies.Meta` | profil joueur, cartes, coffres, boutique, ligues (portage de `prototype/js/meta`) | socle |
+| `Rendering/Runtime` + `Rendering/Shaders` | `Gomies.Rendering` | `CameraRig`, `GomieMaterials`, `ModelLibrary`, `SkyGradient`, shaders | socle |
+| `Editor` | `Gomies.Editor` | menu Gomies > Setup | socle |
+| `Character` | `Gomies.Character` | Gomie (corps, moteur, gestes, vue, Attraper) | thread personnage |
+| `Fall` | `Gomies.Fall` | tube, obstacles, plateau de départ, chute | thread chute |
+| `Arena` (+ `Arena/Core` C# pur) | `Gomies.Arena`, `Gomies.Arena.Core` | cuvette, fusions, IA, pression | thread arène |
+| `Spells` (+ `Spells/Core` C# pur, `Spells/Integration`) | `Gomies.Spells`, `Gomies.Spells.Core`, `Gomies.Spells.Integration` | sorts en partie : cartes de la collection, énergie, effets (voir `Spells/README.md`) | thread sorts |
+| `Feedback` (+ `Feedback/Data` C# pur) | `Gomies.Feedback`, `Gomies.Feedback.Data` | audio (sons, musique, vent) et effets visuels (particules, pulse post-process) | thread audio/FX |
+| `Match` (+ `Match/Core` C# pur) | `Gomies.Match`, `Gomies.Match.Core` | IA (niveaux de difficulté), modes (classé, duel IA, entraînement), matchmaking, boucle menu → fin, HUD — voir `Match/README.md` | thread IA et modes |
+| `UI` | `Gomies.UI` (+ `Gomies.UI.Editor`) | interface hors partie : accueil, collection, coffres, boutique, quêtes, profil, ligues, fin de partie | thread interface |
+| `Art/Models` | — | `.glb` du prototype, décodés (le prototype les stocke en base64) | socle |
+
+Règle de dépendance : `Core.Data` ← `Core` ← (`Meta`, `Rendering`) ← (`Character`, `Fall`, `Arena`, `Spells`, `Feedback`, `Match`, `UI`).
+Le flux de match pilote les modules via `IMatchParticipant` et s'expose via `IMatchContext` (`Core/Runtime/MatchContracts.cs`).
+Les modules de gameplay ne se référencent pas entre eux : ils passent par les contrats de `Gomies.Core`
+et par `Services` / `GameEvents`. Seule exception : `Gomies.Spells.Integration`, la colle qui branche les sorts sur Fall et Arena.
+
+## Interfaces communes (`Gomies.Core`)
+
+### Données (C# pur)
+- `Owner { You, Ai }` + `OwnerUtil.Opponent()`, `.Key()` (`"you"`/`"ai"`).
+- `Tiers.All[i]` : `Name`, `R` (échelle visuelle), `HitRadius` (= `R * 0.42`), `Hp`, `Attack?` (`Damage`, `Cooldown`, `Range`), `Points`.
+  `Tiers.DropTier = 0`, `Tiers.FinalTier = 6` (GOMYSSAH), `Tiers.Accessory[i]` (nom du GLB d'accessoire).
+- `MatchResult { win, reason, scoreYou, scoreAi, stats }` : envoyé à la méta en fin de partie.
+
+### Événements (`GameEvents`)
+Abonnement dans `OnEnable`, désabonnement dans `OnDisable`. Tous en `(Owner, int tier, Vector3 pos)` sauf indiqué.
+
+| Événement | Émis par | Écouté par |
+|---|---|---|
+| `GomieLanded` | Fall | HUD, audio, stats |
+| `GomieSpawned` | Arena | HUD |
+| `GomieMerged` (nouveau palier) | Arena | HUD, score, caméra, méta (stats) |
+| `GomieDied` | Arena | HUD, stats |
+| `ScoreAdded (owner, pts, pos)` | Arena / match | HUD |
+| `PhaseChanged (MatchPhase)` | flux de match | caméra, HUD, modules |
+| `MatchEnded (MatchResult)` | flux de match | Meta (`MetaStore.ReportMatch`) |
+| `CameraShake (float)` | tous | `CameraRig` |
+
+`GameFeedback` (`Core/Runtime/FeedbackEvents.cs`) porte les retours « fins » qui ne sont pas des faits de partie :
+`Impact(force, pos)` (boing), `Splat(force, pos, couleur)`, `ProjectileFired/Hit`, `SpellCast`, `Countdown(3,2,1,0)`, `Ui(UiSound)`, `Wind(0..1)`.
+Les modules de gameplay les émettent sans dépendre de l'audio.
+
+### Contrats
+- `IArenaSim` (implémenté par Arena, enregistré via `Services.Register<IArenaSim>(this)`) :
+  `Spawn(owner, tier, pos, popVy)`, `LandDrop(owner, tier, pos, vel) → bool fusion`, `CountByTier(owner)`, `BestTier(owner)`, `Radius`.
+- `ICameraTarget` (implémenté par le pilote du Gomie du joueur) : `Position`, `Heading` (rad), `Pitch` (rad), `Mode` (`Deck`/`Fall`/`Arena`).
+  Brancher avec `CameraRig.Instance.SetTarget(target)` ; `null` = plan arène.
+- `ISpellLevels` (implémenté par Meta, `Services.Get<ISpellLevels>()`) : `SpellMultiplier(owner, cardId)` = `1 + 0,06 × (niveau − 1)`.
+  Pour l'IA, le niveau vient de la ligue du joueur (`League.aiLevel`).
+- `ISpellCaster` (implémenté par Spells, `Services.Get<ISpellCaster>()`) : énergie, `CanCast`/`TryCast(owner, slot)`, `Power` (niveau figé), événement `SpellCast`.
+- `Services` : registre `Register/Get/TryGet/Unregister`, vidé à chaque Play.
+
+- `IMatchLauncher` (implémenté par le futur flux de match, `Services.Register<IMatchLauncher>(this)`) : `StartMatch()`, `QuitToMenu()`.
+  L'interface l'appelle depuis COMBAT, REJOUER et MENU. Fin de partie attendue : `GameEvents.RaiseMatchEnded(result)` puis `RaisePhaseChanged(MatchPhase.End)`.
+
+### Couches physiques (`Layers`)
+`6 Gomie`, `7 ArenaFloor`, `8 Tube`, `9 Obstacle`, `10 Platform`, `11 Trigger`. Utiliser les constantes, jamais de chaînes.
+
+### Shaders (`ShaderIds`)
+| Shader | Usage | Propriétés |
+|---|---|---|
+| `Gomies/Jelly` | corps des Gomies : toon 3 bandes, rim gummy, paillettes, wobble des sommets, passe d'outline couleur du camp | `_BaseColor`, `_OwnerColor`, `_OutlineWidth`, `_Wobble`, `_Seed`, `_Sparkle`, `_Flash` |
+| `Gomies/Toon` | décor, membres, accessoires | `_BaseColor`, `_Flash` |
+| `Gomies/Glow` | halos, projectiles, anneaux (unlit additif) | `_BaseColor`, `_Intensity` |
+
+Valeurs par instance via `MaterialPropertyBlock` (`GomieMaterials.SetWobble`, `SetOwner`, `SetFlash`).
+Le temps de l'animation vient de `_Time` (Unity) ; `_Seed` désynchronise les Gomies.
+
+### Paramètres globaux
+`GameBootstrap` (premier objet de `Main.unity`) applique `GameConfig` : gravité `-30`, pas fixe `1/120`,
+`maximumDeltaTime 0.05`, 60 FPS, brouillard. `GameBootstrap.Config` donne la config aux modules.
+Les réglages propres à un module restent dans son ScriptableObject (`GomieTuning`, etc.).
+
+## Méta-progression (`Gomies.Meta.Data` + `Gomies.Meta`)
+
+Portage 1:1 de `prototype/js/meta` (modèle Clash Royale choisi par Andrea : niveaux de cartes = bonus en partie, IA calée sur la ligue).
+
+- `Meta/Data` (C# pur, réutilisable par un futur serveur) : `Catalog` (cartes, ligues, coffres, skins, boutique fictive),
+  `PlayerProfile` (sérialisable `JsonUtility`), `Rules` (fonctions pures `(profil, entrée, now, rng) → RuleResult`, ne modifient jamais le profil reçu).
+- `Meta/Runtime` : `MetaStore` (façade), `IProfileAdapter` → `LocalProfileAdapter` (JSON dans `persistentDataPath`, profil illisible mis de côté),
+  `RemoteProfileAdapter` (squelette HTTP du duel en ligne : `GET /me`, `POST /me/actions/<action>`).
+
+```csharp
+await MetaStore.Instance.Init();                       // charge ou crée le profil, branche ISpellLevels + MatchEnded
+MetaStore.Instance.Changed += RefreshUi;
+var res = await MetaStore.Instance.Act(MetaActions.UpgradeCard, new ActionArgs { cardId = "shield" });
+if (!res.Ok) Toast(res.error);
+float k = Services.Get<ISpellLevels>().SpellMultiplier(Owner.You, "shield"); // en partie
+GameEvents.RaiseMatchEnded(result);                    // fin de partie → récompenses (MetaStore.MatchReported)
+```
+Actions : `reportMatch`, `startUnlock`, `openChest`, `claimFree`, `upgradeCard`, `buySkin`, `equipSkin`, `buyDaily`, `buyOffer`, `rename`, `claimQuest`.
+
+**Quêtes du jour** (`Meta/Data/Quests.cs`) : 3 objectifs tirés par jour UTC (`profile.quests`), avancés par `ActionTable` après une action réussie
+(fin de partie : duels, victoires, fusions, chutes parfaites, éliminations, palier Gomax ; amélioration ; coffres ouverts),
+réclamés avec `claimQuest` (or, gemmes, XP) ; +10 gemmes quand les 3 sont réclamées. Ajouté sans changer de schéma (champ absent = tiré au chargement).
+Minuteurs de coffres accélérés (`Catalog.DemoTimeScale` = 1 h → 1 min). Boutique fictive, aucun paiement.
+
+## Rendu (`Gomies.Rendering`)
+
+- `ModelLibrary.Active.Get("gomie", parent)` : clone d'un `.glb`, matériaux remplacés selon le contrat de noms (`GomieMaterials.Convert`).
+- `new GomieSkin(model, candy, owner)` : corps Jelly + membres teintés ; `SetWobble`, `SetCandy`, `SetOwner`, `SetFlash`, `SetOutlineWidth`.
+- `GomieMaterials.Toon(color)`, `.Unlit(color)`, `.Glow(color, intensity)`, `.JellyShared` : matériaux partagés par couleur.
+- `CameraRig` (sur la Main Camera) : portage de `_updateCamera` (plateau, chute → visée, arène fixe), secousse amortie.
+  Les réglages caméra sont dans `GameConfig` (section « Caméra »).
+- `SocleShowcase` : vitrine de validation uniquement (pas du gameplay).
+
+## Valider le socle dans l'éditeur
+
+Les sessions cloud n'ont pas d'éditeur Unity : rien n'a été compilé ni rendu. À vérifier à la première ouverture :
+
+1. **Console sans erreur** après import (C# et shaders). En cas d'erreur de shader URP, noter la version d'URP affichée par le Package Manager.
+2. **Gomies > Setup > Tout configurer** : la console affiche « ModelLibrary : 27 modèles » et aucune erreur « GLB non importés ».
+3. **Showcase.unity > Play** :
+   - 7 Gomies alignés du P'tit Gom au GOMYSSAH (taille croissante, accessoires antenne → auréole), gelée colorée avec reflet et paillettes,
+     outline cyan (toi) / rose (IA) alternée, anneau lumineux au sol ;
+   - décor (tour, podium, coraux, cristal…) en toon 3 bandes, ombres douces, ciel en dégradé ;
+   - Espace / clic / tap : les Gomies tremblent (wobble) et la caméra secoue ; C (ou 2e doigt) : bascule plan arène / caméra de chute qui tourne.
+4. **Window > General > Test Runner > EditMode > Run All** : `Gomies.Meta.Tests` (règles, coffres, boutique, sauvegarde) au vert.
+5. Build Android de test (facultatif) : File > Build Profiles > Android, scène `Main` en premier.
+
+Points sensibles, si quelque chose ne va pas : nom des nœuds glTF après import (le contrat attend `Body`, `EyeL`, `ArmLMesh`…),
+réglages URP écrits par nom de champ sérialisé (un avertissement « Réglage absent » indique un champ renommé, à régler à la main).
+
+## Fichiers `.meta`
+
+Sans éditeur, lancer `python3 unity/tools/gen_meta.py` après avoir ajouté des fichiers : il crée les `.meta` manquants
+(dossiers, `.cs`, `.asmdef`, `.shader`, `.hlsl`) avec des GUID déterministes (dérivés du chemin), donc identiques d'une session à l'autre.
+Les `.meta` des `.glb` sont créés par l'éditeur à l'import : les committer à la première ouverture.
+
+## Phase de chute (module `Fall`)
+
+Détails et validation manuelle : [`Assets/Gomies/Fall/README.md`](Assets/Gomies/Fall/README.md).
+Contrats de la chute dans `Core/Runtime/FallContracts.cs` : `IFallMotor` / `IFallMotorFactory` (Character),
+`IArenaLanding` (Arena, avec reprise du `Rigidbody` et de la vue à l'atterrissage).
+
+## Personnage (`Gomies.Character`)
+
+Détails, conventions et validation : [`Assets/Gomies/Character/README.md`](Assets/Gomies/Character/README.md).
+Contrats ajoutés dans `Gomies.Core` (partagés par Character, Fall et Arena) :
+- `GomieContracts.cs` : `IGomieView`, `GomieAnimState` / `GomieAnimMode`, `IFallInput`, `IGomieViewFactory`.
+- `FallContracts.cs` (propriétaire : thread chute) : `IFallMotor`, `IFallMotorFactory`, `FallPlatform`, `IArenaLanding`.
+- `GrabContracts.cs` : `IGrabService` (bouton ✊), `GrabStatus`, `GrabEnd`.
+
+Implémentations enregistrées au lancement : `Services.Get<IGomieViewFactory>()` (vue GLB), `Services.Get<IFallMotorFactory>()`
+(`GomieCharacter`), `Services.Get<IGrabService>()` (`GrabSystem`). Entrée joueur : `PlayerFallInput` (`IFallInput` + `ICameraTarget`).
+Cap : 0 = face à −Z, glisser à droite = cap croissant.
+
+## Audio et effets visuels (`Gomies.Feedback`)
+
+Tout est **généré au lancement** : aucun fichier audio ni texture à licencier. L'objet persistant `[Feedback]`
+(AudioManager + FxManager) est créé automatiquement, rien à poser dans les scènes. Réglages : `Feedback/Resources/GomiesFeedback.asset`.
+
+- **Sons** : portage 1:1 du `Sfx` WebAudio du prototype (`boing`, `plip` par palier, `splat`, `pew`, `ding`, `tick`, `go`, `win`, `lose`, `spell`, vent)
+  + nouveaux : jackpot du GOMYSSAH, 6 sons d'interface. Synthé C# pur (`Feedback/Data/Synth.cs`) rendu sur un thread de fond (~0,5 s au total).
+- **Musique** : deux boucles de 8 mesures générées (`MusicComposer`) : menu (92 BPM, cloches) et partie (124 BPM, batterie + mélodie), fondu de 1,2 s.
+- **Remplacer par de vrais fichiers** (libres de droits) : dans `GomiesFeedback.asset`, « Remplacements » (son + palier) ou `menuMusic` / `matchMusic`.
+- **Réglages joueur** : `Services.Get<IFeedbackSettings>()` → `Muted`, `MusicVolume`, `SfxVolume`, `ShakeScale` (0 = secousses coupées), sauvés dans PlayerPrefs.
+- **Effets** (ParticleSystem configurés par code, un draw call par effet) : gouttes de gelée facettées (shader `Gomies/Goo`, toon + reflet),
+  étincelles additives, anneaux au sol, confettis de victoire. Mêmes paramètres que les `fx.goo.burst` du prototype.
+- **Post-process** : vignette légère ajoutée au profil de base (Setup) ; « pulse » sur fusions ≥ palier 3 et victoire
+  (bloom, saturation, exposition, aberration discrète) via un Volume runtime. Tout reste dans la passe uber d'URP (mobile).
+- **Secousse caméra** (`CameraRig`) : même amplitude et amortissement que le prototype, bruit de Perlin + léger roulis.
+
+| Événement | Son | Effet |
+|---|---|---|
+| `GomieLanded` | splat + boing | gouttes bonbon + camp, anneau |
+| `GomieMerged` | plip du palier (+ jackpot au GOMYSSAH) | 2 jets de gouttes, étincelles, anneau, pulse ≥ palier 3 |
+| `GomieDied` | splat fort | gros jet de gouttes |
+| `ScoreAdded` (toi) | ding | — |
+| `PhaseChanged` | Home → musique menu, Deck → musique partie, End → silence | nettoyage au début de partie |
+| `MatchEnded` | win / lose | confettis + pulse si victoire |
+
+### Valider l'audio et les effets dans l'éditeur
+
+1. Relancer **Gomies > Setup > Tout configurer** (ajoute la vignette au profil post-process).
+2. Ouvrir `Showcase.unity`, Play. Console : « Audio prêt (… ms) », aucune erreur de shader `Gomies/Goo`.
+3. Touches de test (Showcase uniquement, éditeur ou build de dev) : **1–7** fusion du palier 0 à 6 (au 7 : jackpot, confettis, pulse),
+   **L** atterrissage, **K** mort, **P** tir + impact, **B** rebond, **G** sort, **T** compte à rebours, **W / X** victoire / défaite,
+   **U** sons d'interface un par un, **M** musique menu → partie → aucune, **V** (maintenir) vent. Mobile : tap à 3 doigts = fusion.
+4. Vérifier : gouttes facettées qui rebondissent au sol, étincelles dorées, anneau au sol, secousse sans saccade, son panoramique gauche/droite.
+5. Test Runner > EditMode : `Gomies.Feedback.Tests` (synthé : bornes, déterminisme, boucles sans couture) au vert.
+
+Extraits à écouter sans Unity : `audio/` dans les fichiers du projet (planche de sons, deux musiques en double boucle).
+
+## Interface (`Gomies.UI`)
+
+UI Toolkit construit **entièrement en C#** (pas d'UXML/USS) : `MetaUI` (sur `[UI]` de `Main.unity`, avec `UIDocument`) monte la barre du haut,
+5 onglets (Boutique, Collection, Combat, Quêtes, Profil), les pages (chemin des ligues), les fenêtres (coffres, cartes, confirmations, niveau, ligue)
+et l'écran de fin. Portrait 1080 × 1920, mise à l'échelle par la largeur, zone sûre (encoche) appliquée.
+
+- Données : uniquement `MetaStore` (`Act`, `Changed`, `MatchReported`). Aucune règle dans l'UI.
+- Icônes vectorielles dessinées au `Painter2D` (`Kit/Icon.cs`) : pas d'emoji ni de texture, nettes à toute taille. Police **Lilita One** (OFL, `UI/Art/Fonts`).
+- Aperçu 3D (`GomiePreview`) : le Gomie équipé (couleur + accessoire) sur un socle, rendu dans une RenderTexture à fond transparent
+  (scène placée à Y = 3000, caméra active seulement quand un écran l'affiche). Toucher = saut + tremblement.
+- Partie : COMBAT / REJOUER / MENU → `IMatchLauncher`. Sans flux de match enregistré, un **duel de démonstration** propose « Victoire » / « Défaite »
+  et émet un `MatchResult` simulé : toute la boucle (trophées, or, XP, coffre, quêtes, écran de fin) est testable dès maintenant.
+- Pendant la partie (`PhaseChanged` Deck/Fall/Arena) l'interface se cache ; l'écran de fin s'ouvre sur `MetaStore.MatchReported`.
+
+### Raccord avec le module Match
+
+`Gomies.UI` ne référence pas `Gomies.Match` : COMBAT / REJOUER / MENU passent par `IMatchLauncher` (`Match/Runtime/MatchLauncher.cs`),
+et `MetaUI` s'enregistre comme `IMenuHost` : l'accueil et l'écran de fin sont ceux de l'interface méta, la recherche d'adversaire,
+le HUD et la pause restent ceux de `MatchUi`. Les modes Duel IA / Entraînement pourront s'ajouter au bouton COMBAT en étendant `IMatchLauncher`.
+L'entraînement ne fait progresser ni récompenses ni quêtes.
+
+### Valider l'interface dans l'éditeur
+
+1. **Gomies > Setup > Tout configurer + interface** (ou, si le socle est déjà configuré, **7. Interface (UI Toolkit)**) :
+   crée `UI/Settings/GomiesPanelSettings.asset` + thème, ajoute `UIDocument` + `MetaUI` (police assignée) sur `[UI]` de `Main.unity`.
+   À relancer si l'étape 6 recrée `Main.unity`.
+2. Game view en **1080 × 1920** (ou un téléphone du Device Simulator), ouvrir `Main.unity`, **Play** :
+   - Accueil : bannière de ligue (Prairie Bonbon, 0 / 200), Gomie turquoise en 3D sur son socle (toucher = saut), bouton COMBAT, coffre gratuit, coffre en bois à « Déverrouiller ».
+   - Coffre gratuit → ouverture animée (le coffre tremble, tap = récompense suivante, récapitulatif).
+   - Coffre en bois → fenêtre : Déverrouiller (30 s en démo) ou ouvrir tout de suite en gemmes ; compte à rebours puis « OUVRIR ».
+   - COMBAT → duel de démonstration → Victoire : écran de fin (stats, +30 trophées, or, XP, coffre d'argent), barre d'XP animée.
+   - Collection : 4 cartes (flèche verte si améliorable), fiche de carte (effet actuel › suivant, Améliorer) ; apparences (Équiper / acheter) → l'aperçu 3D change.
+   - Boutique : offre gratuite du jour, cartes, coffres, or, gemmes fictives, apparences. Quêtes : progression après quelques duels, Récupérer, bonus.
+   - Profil : renommer (crayon), stats, derniers duels, Chemin des ligues, Réinitialiser.
+3. Console sans erreur. Si l'aperçu 3D apparaît sur fond noir : vérifier que la caméra `PreviewCamera` a bien HDR désactivé
+   (le fond doit rester transparent) ; s'il est vide : `ModelLibrary` non actif (étape 5 du Setup).
+4. Test Runner > EditMode : `Gomies.Meta.Tests` (dont `QuestsTests`) au vert.
+
+## Partie complète (intégration des modules)
+
+Modules reliés seulement par `Gomies.Core` : la chute et l'arène s'inscrivent comme `IMatchParticipant` (adaptateurs ajoutés tout seuls),
+`SpellBridge` donne l'énergie aux IA de chute et d'arène, l'interface méta lance les parties via `IMatchLauncher`.
+Retours « fins » émis par le gameplay : chute → `Impact` (rebonds, chocs) et `Wind` (vitesse de chute du joueur) ;
+arène → `ProjectileFired/Hit`, `Impact` (murs, barrières, chute sur un adverse), `Splat` (flaques, parasites) ; sorts → `SpellCast` ; match → `Countdown` ; interface → `Ui`.
+
+### Valider dans l'éditeur
+
+1. **Gomies > Setup > Tout configurer + interface**, puis ouvrir `Main.unity` et **Gomies > Match > Installer la partie complète**. Enregistrer la scène.
+2. Play : accueil de l'interface méta → COMBAT → écran de recherche (MatchUi) → « 3, 2, 1, GO » → plateau, chute, arène pour de vrai (plus de partie simulée).
+3. Pendant la chute : son de vent qui monte avec la vitesse, « boing » sur les coraux ; l'IA met son bouclier seulement si elle a l'énergie (jauge rose qui baisse).
+4. Dans l'arène : tirs (pew), impacts, flaques ; sorts Aimant/Onde de l'IA payés en énergie.
+5. Fin : écran de fin de l'interface méta (trophées, coffre, quêtes) ; REJOUER relance une recherche, MENU revient à l'accueil.
+6. Pause (II) → ABANDONNER : défaite en classé, écran de fin, puis retour au menu.
+7. Test Runner > EditMode : tous les assemblies `*.Tests*` au vert.

@@ -1,0 +1,10 @@
+*.glb binary
+*.png binary
+*.jpg binary
+*.unity merge=unityyamlmerge eol=lf
+*.prefab merge=unityyamlmerge eol=lf
+*.asset merge=unityyamlmerge eol=lf
+*.meta eol=lf
+*.cs eol=lf
+*.shader eol=lf
+*.hlsl eol=lf
