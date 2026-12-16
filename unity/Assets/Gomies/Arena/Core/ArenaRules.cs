@@ -40,8 +40,9 @@ namespace Gomies.Arena.Core
 
         readonly float[] _magnetT = new float[2];
         readonly int[] _streak = new int[2];   // chutes PILE d'affilée
-        GomieState _drag;
-        float _dragX, _dragZ;
+        // un glisser par camp (duel en ligne : l'hôte applique aussi celui du joueur distant)
+        readonly GomieState[] _drag = new GomieState[2];
+        readonly float[] _dragX = new float[2], _dragZ = new float[2];
 
         public ArenaRules(ArenaConfig config, IGomieSpawner spawner, ArenaFeedback feedback = null, IArenaRandom rng = null)
         {
@@ -56,7 +57,10 @@ namespace Gomies.Arena.Core
         public float Radius => Config.Radius;
         public int Streak(Owner o) => _streak[(int)o];
         public float MagnetTime(Owner o) => _magnetT[(int)o];
-        public GomieState Dragged => _drag != null && !_drag.Dead ? _drag : null;
+        /// <summary>Gomie glissé par le joueur local (Owner.You).</summary>
+        public GomieState Dragged => DraggedBy(Owner.You);
+        public GomieState DraggedBy(Owner o) { var d = _drag[(int)o]; return d != null && !d.Dead ? d : null; }
+        void Undrag(GomieState g) { for (int i = 0; i < _drag.Length; i++) if (_drag[i] == g) _drag[i] = null; }
 
         public void SetDecor(PadSpot[] pads, BarrierSpot[] barriers)
         {
@@ -292,7 +296,7 @@ namespace Gomies.Arena.Core
         void Collapse(GomieState g, Vec3 to)
         {
             g.Dead = true;
-            if (_drag == g) _drag = null;
+            Undrag(g);
             g.Handle.CollapseTo(to, Config.Merge.SuckDuration);
         }
 
@@ -300,7 +304,7 @@ namespace Gomies.Arena.Core
         {
             if (g.Dead) return;
             g.Dead = true;
-            if (_drag == g) _drag = null;
+            Undrag(g);
             g.Handle.Dispose();
         }
 
@@ -404,26 +408,32 @@ namespace Gomies.Arena.Core
         public void DragStart(GomieState g)
         {
             if (g == null || g.Dead || g.Parasite) return;
-            _drag = g;
-            _dragX = g.Position.x; _dragZ = g.Position.z;
+            int o = (int)g.Owner;
+            _drag[o] = g;
+            _dragX[o] = g.Position.x; _dragZ[o] = g.Position.z;
             g.Handle.SquashKick(0.55f);
             g.Handle.Wobble(0.55f);
         }
 
-        public void DragMove(float x, float z)
+        public void DragMove(float x, float z) => DragMove(Owner.You, x, z);
+
+        public void DragMove(Owner owner, float x, float z)
         {
-            if (Dragged == null) return;
-            float R = Radius - _drag.R - 0.1f;
+            var g = DraggedBy(owner);
+            if (g == null) return;
+            float R = Radius - g.R - 0.1f;
             float d = ArenaMath.Hypot(x, z);
             if (d > R) { x = x / d * R; z = z / d * R; }
-            _dragX = x; _dragZ = z;
+            _dragX[(int)owner] = x; _dragZ[(int)owner] = z;
         }
 
         // relâcher sur un Gomie identique du même camp = FUSION (swipe)
-        public bool DragEnd(GomieState releasedOn = null)
+        public bool DragEnd(GomieState releasedOn = null) => DragEnd(Owner.You, releasedOn);
+
+        public bool DragEnd(Owner owner, GomieState releasedOn)
         {
-            var g = Dragged;
-            _drag = null;
+            var g = DraggedBy(owner);
+            _drag[(int)owner] = null;
             if (g == null) return false;
             g.Handle.Stretch(0.32f);
             g.Handle.Wobble(0.4f);
@@ -650,7 +660,7 @@ namespace Gomies.Arena.Core
                 var h = g.Handle;
                 var p = h.Position;
                 var v = h.Velocity;
-                bool isDragged = _drag == g;
+                bool isDragged = _drag[(int)g.Owner] == g;
                 bool magnetOn = g.Owner == Owner.You ? magYou : magAi;
                 float rd = ArenaMath.Hypot(p.x, p.z);
                 float floor = Config.FloorHeight(rd);
@@ -733,7 +743,7 @@ namespace Gomies.Arena.Core
                 else
                 {
                     // ---- glissé par le joueur ----
-                    float dx = _dragX - p.x, dz = _dragZ - p.z;
+                    float dx = _dragX[(int)g.Owner] - p.x, dz = _dragZ[(int)g.Owner] - p.z;
                     float d = ArenaMath.Hypot(dx, dz);
                     float sp = Math.Min(20f, 3f + d * 7f);
                     v.x = d > 0.05f ? dx / d * sp : 0f;
@@ -801,7 +811,7 @@ namespace Gomies.Arena.Core
             foreach (var g in Gomies) if (!g.Dead) { g.Dead = true; g.Handle.Dispose(); }
             Gomies.Clear();
             foreach (var p in Projectiles) if (p.Active) { p.Active = false; p.Target = null; Feedback.ProjectileEnded(p); }
-            _drag = null;
+            _drag[0] = _drag[1] = null;
             _magnetT[0] = _magnetT[1] = 0f;
             _streak[0] = _streak[1] = 0;
             Pressure.Reset();

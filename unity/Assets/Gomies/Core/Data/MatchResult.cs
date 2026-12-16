@@ -32,5 +32,9 @@ namespace Gomies.Core
         public string opponent = "IA";
         /// <summary>Durée réelle de la partie (s).</summary>
         public float duration;
+        /// <summary>Identifiant de partie (ticket). Le serveur ne compte une partie classée que s'il l'a émise.</summary>
+        public string matchId = "";
+        /// <summary>Duel en ligne : le serveur remplace ce résultat par le verdict de son arbitre.</summary>
+        public bool online;
     }
 }

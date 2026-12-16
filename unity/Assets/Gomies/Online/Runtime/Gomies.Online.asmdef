@@ -1,0 +1,21 @@
+{
+  "name": "Gomies.Online",
+  "rootNamespace": "Gomies.Online",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Meta.Data",
+    "Gomies.Match.Core",
+    "Gomies.Online.Core",
+    "Gomies.Online.Server"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
