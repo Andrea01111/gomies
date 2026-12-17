@@ -75,7 +75,8 @@ jobs:
     steps:
       - name: Licence absente
         if: env.HAS_LICENSE != 'true'
-        run: echo "::notice::Pas de secret UNITY_LICENSE/UNITY_SERIAL : tests Unity ignorés (voir unity/README.md)."
+        run: >-
+          echo "::notice::Pas de secret UNITY_LICENSE ou UNITY_SERIAL, tests Unity ignorés (voir unity/README.md)."
       - uses: actions/checkout@v4
         if: env.HAS_LICENSE == 'true'
         with:
