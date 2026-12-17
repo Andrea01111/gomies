@@ -1,0 +1,108 @@
+# CI Gomies : validation sans éditeur Unity (toujours), puis tests dans le vrai Unity (si licence).
+# Détails : unity/README.md, section « Tests et CI ».
+name: CI
+
+on:
+  push:
+    branches: [staging, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1) Tests EditMode exécutés hors éditeur (.NET 8 + NUnit, shim UnityEngine managé)
+  tests:
+    name: Tests EditMode (hors éditeur)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Tests
+        run: python3 unity/tools/ci/ci.py tests
+      - name: Résultats
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-dotnet
+          path: build/ci/test-results/*.trx
+          if-no-files-found: ignore
+
+  # 2) Chaque asmdef (runtime, éditeur, tests) compile contre les références Unity + stubs
+  compile:
+    name: Compilation des asmdef
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compilation
+        run: python3 unity/tools/ci/ci.py compile
+
+  # 3) Serveur de jeu : build + fumée (health, compte invité, profil)
+  server:
+    name: Serveur .NET
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Fumée
+        run: server/smoke.sh
+
+  # 4) Tests EditMode + PlayMode dans Unity (GameCI). Ne tourne que si les secrets de licence
+  #    existent : UNITY_LICENSE (licence personnelle .ulf) ou UNITY_SERIAL, + UNITY_EMAIL / UNITY_PASSWORD.
+  unity:
+    name: Tests Unity (GameCI)
+    needs: [tests, compile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' || secrets.UNITY_SERIAL != '' }}
+    steps:
+      - name: Licence absente
+        if: env.HAS_LICENSE != 'true'
+        run: >-
+          echo "::notice::Pas de secret UNITY_LICENSE ou UNITY_SERIAL, tests Unity ignorés (voir unity/README.md)."
+      - uses: actions/checkout@v4
+        if: env.HAS_LICENSE == 'true'
+        with:
+          lfs: true
+      - uses: actions/cache@v4
+        if: env.HAS_LICENSE == 'true'
+        with:
+          path: unity/Library
+          key: Library-${{ hashFiles('unity/Packages/packages-lock.json', 'unity/Packages/manifest.json', 'unity/ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-
+      - uses: game-ci/unity-test-runner@v4
+        if: env.HAS_LICENSE == 'true'
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          testMode: all
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+          checkName: Tests Unity
+          artifactsPath: build/unity-test-results
+      - uses: actions/upload-artifact@v4
+        if: always() && env.HAS_LICENSE == 'true'
+        with:
+          name: test-results-unity
+          path: build/unity-test-results
+          if-no-files-found: ignore
