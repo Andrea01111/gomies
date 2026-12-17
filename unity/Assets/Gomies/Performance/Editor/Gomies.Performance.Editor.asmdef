@@ -1,0 +1,21 @@
+{
+  "name": "Gomies.Performance.Editor",
+  "rootNamespace": "Gomies.Performance.EditorTools",
+  "references": [
+    "Gomies.Core.Data",
+    "Gomies.Core",
+    "Gomies.Performance.Core",
+    "Gomies.Performance"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

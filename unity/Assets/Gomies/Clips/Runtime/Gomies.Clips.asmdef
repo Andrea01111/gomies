@@ -4,7 +4,8 @@
   "references": [
     "Gomies.Core.Data",
     "Gomies.Core",
-    "Gomies.Clips.Core"
+    "Gomies.Clips.Core",
+    "Gomies.Options.Data"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

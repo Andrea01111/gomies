@@ -13,15 +13,15 @@ namespace Gomies.Clips
             {
                 switch (best.kind)
                 {
-                    case HighlightKind.Gomyssah: return "J'ai créé le GOMYSSAH sur Gomies !";
-                    case HighlightKind.Fusion when best.value >= Tiers.FinalTier: return "J'ai créé le GOMYSSAH sur Gomies !";
-                    case HighlightKind.Fusion: return best.label.TrimEnd(' ', '!') + " sur Gomies !";
-                    case HighlightKind.Comeback: return "Remontada sur Gomies !";
-                    case HighlightKind.Kill: return "Élimination propre sur Gomies !";
+                    case HighlightKind.Gomyssah: return ClipText.T("clip.cap.gomyssah", "J'ai créé le GOMYSSAH sur Gomies !");
+                    case HighlightKind.Fusion when best.value >= Tiers.FinalTier: return ClipText.T("clip.cap.gomyssah", "J'ai créé le GOMYSSAH sur Gomies !");
+                    case HighlightKind.Fusion: return ClipText.T("clip.cap.on_gomies", "{0} sur Gomies !", best.label.Trim(' ', '!', '¡'));
+                    case HighlightKind.Comeback: return ClipText.T("clip.cap.comeback", "Remontada sur Gomies !");
+                    case HighlightKind.Kill: return ClipText.T("clip.cap.kill", "Élimination propre sur Gomies !");
                 }
             }
-            if (win == true) return "Victoire sur Gomies !";
-            return "Mon meilleur moment sur Gomies !";
+            if (win == true) return ClipText.T("clip.cap.victory", "Victoire sur Gomies !");
+            return ClipText.T("clip.cap.best", "Mon meilleur moment sur Gomies !");
         }
 
         /// <summary>invite : texte du parrainage (IReferralService.InviteText), null = hashtags seuls.</summary>

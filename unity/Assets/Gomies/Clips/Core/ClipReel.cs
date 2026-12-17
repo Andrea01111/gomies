@@ -14,7 +14,7 @@ namespace Gomies.Clips
         public float bannerSeconds = 1.6f;
         /// <summary>Carte de fin : titre, accroche, code (ex. "ABCD-EFGH"), lien court.</summary>
         public string endTitle = "GOMIES";
-        public string endLine = "Rejoins-moi !";
+        public string endLine = ClipText.T("clip.end_line", "Rejoins-moi !");
         public string code = "";
         public string link = "";
         public float endCardSeconds = 1.4f;
@@ -117,7 +117,7 @@ namespace Gomies.Clips
             if (!string.IsNullOrEmpty(_overlay.code))
             {
                 y += 14 * s;
-                int cs = PixelFont.DrawCentered(img, Width, Height, "Code", y, s + s / 2, ClipPalette.Cyan);
+                int cs = PixelFont.DrawCentered(img, Width, Height, ClipText.T("clip.code", "Code"), y, s + s / 2, ClipPalette.Cyan);
                 y += PixelFont.GlyphH * cs + 5 * s;
                 PixelFont.DrawCentered(img, Width, Height, _overlay.code, y, 3 * s, ClipPalette.White, ClipPalette.Pink);
             }

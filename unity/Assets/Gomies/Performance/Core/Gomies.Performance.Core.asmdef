@@ -1,0 +1,16 @@
+{
+  "name": "Gomies.Performance.Core",
+  "rootNamespace": "Gomies.Performance",
+  "references": [
+    "Gomies.Core.Data"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

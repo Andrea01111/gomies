@@ -71,8 +71,38 @@ namespace Gomies.EditorTools
             SetBool(so, "m_SoftShadowsSupported", true);
             SetBool(so, "m_SupportsCameraDepthTexture", false);
             SetBool(so, "m_SupportsCameraOpaqueTexture", false);
+            // Performance mobile : cet asset est le palier High ; Gomies.Performance en fait une copie
+            // allégée à l'exécution selon l'appareil (Low / Medium), sans jamais modifier ce fichier.
+            SetInt(so, "m_SoftShadowQuality", 1);              // Low : 4 échantillons (High seulement)
+            SetInt(so, "m_HDRColorBufferPrecision", 0);        // 32 bits (R11G11B10), moitié moins de bande passante que 64
+            SetInt(so, "m_AdditionalLightsRenderingMode", 0);  // désactivé : les shaders toon n'utilisent que le soleil
+            SetBool(so, "m_AdditionalLightShadowsSupported", false);
+            SetBool(so, "m_UseSRPBatcher", true);
+            SetBool(so, "m_SupportsDynamicBatching", false);   // remplacé par SRP Batcher + instancing GPU
+            SetBool(so, "m_MixedLightingSupported", false);    // pas de lightmaps
+            SetBool(so, "m_SupportsLightLayers", false);
+            SetBool(so, "m_SupportsTerrainHoles", false);
+            SetBool(so, "m_ReflectionProbeBlending", false);
+            SetBool(so, "m_ReflectionProbeBoxProjection", false);
+            SetBool(so, "m_UseAdaptivePerformance", false);    // paquet absent : la régulation est faite par Gomies.Performance
+            SetBool(so, "m_SupportDataDrivenLensFlare", false);
+            SetBool(so, "m_SupportScreenSpaceLensFlare", false);
+            SetBool(so, "m_EnableLODCrossFade", false);
+            SetInt(so, "m_StoreActionsOptimization", 0);       // Auto : ne recharge pas les tampons sur GPU à tuiles
+            SetInt(so, "m_ColorGradingLutSize", 32);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
+
+            var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(UrpRendererPath);
+            if (rendererData != null)
+            {
+                var rso = new SerializedObject(rendererData);
+                SetInt(rso, "m_RenderingMode", 0);             // Forward (pas de Forward+ : une seule lumière)
+                SetInt(rso, "m_DepthPrimingMode", 0);          // désactivé (coûteux sur GPU à tuiles)
+                SetInt(rso, "m_IntermediateTextureMode", 0);   // Auto : pas de texture intermédiaire si inutile
+                rso.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(rendererData);
+            }
 
             GraphicsSettings.defaultRenderPipeline = asset;
             int current = QualitySettings.GetQualityLevel();
@@ -121,6 +151,18 @@ namespace Gomies.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 
+            // Performance mobile
+            PlayerSettings.gcIncremental = true;               // GC découpé sur plusieurs images (pas de pic)
+            PlayerSettings.enableFrameTimingStats = true;      // temps CPU/GPU pour la résolution dynamique
+            PlayerSettings.stripUnusedMeshComponents = true;
+            PlayerSettings.mipStripping = true;
+            PlayerSettings.Android.optimizedFramePacing = true; // Swappy : images régulières à 30/60 FPS
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
+            PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.Android, Il2CppCompilerConfiguration.Release);
+            PlayerSettings.SetIl2CppCompilerConfiguration(NamedBuildTarget.iOS, Il2CppCompilerConfiguration.Release);
+            EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+
             // Input : nouveau système + ancien (le temps du portage). 2 = Both.
             var ps = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
             if (ps.Length > 0)
@@ -129,7 +171,7 @@ namespace Gomies.EditorTools
                 SetInt(so, "activeInputHandler", 2);
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
-            Debug.Log("[Gomies] Player : portrait, Linear, IL2CPP ARM64, com.gomies.game.");
+            Debug.Log("[Gomies] Player : portrait, Linear, IL2CPP ARM64, com.gomies.game, GC incrémental, Vulkan + GLES3, ASTC.");
         }
 
         // ------------------------------------------------------------------ assets du jeu

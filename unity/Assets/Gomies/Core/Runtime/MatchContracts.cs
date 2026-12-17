@@ -62,6 +62,11 @@ namespace Gomies.Core
         int Score(Owner owner);
 
         void RecordStat(Owner owner, MatchStat stat, float amount = 1f);
+        /// <summary>
+        /// Sans module Spells (banc d'essai) : prélève le coût d'un sort sur l'énergie de secours du flux.
+        /// false si l'énergie manque, ou si ISpellCaster tourne (c'est alors lui qui fait payer).
+        /// </summary>
+        bool TrySpendSpellEnergy(Owner owner);
         /// <summary>La chute signale qu'un camp a épuisé ses lâchers (passe la partie en phase Arène quand les deux ont fini).</summary>
         void NotifyDropsExhausted(Owner owner);
         /// <summary>Fin décidée hors du flux local (duel en ligne : verdict de l'hôte, déconnexion de l'adversaire).</summary>

@@ -3,7 +3,9 @@
 // fx.rings.pulse du prototype). S'abonne aux événements de FallPhase :
 // éclaboussures de gelée à l'apparition, aux chocs, à l'atterrissage,
 // anneaux dorés pour la chute parfaite et la fusion, traînée du
-// turbo/plongeon. Un seul ParticleSystem + un petit pool d'anneaux.
+// turbo/plongeon, lignes de vitesse autour du joueur en chute rapide
+// (coupées par « réduire les animations »). Deux ParticleSystem + un
+// petit pool d'anneaux.
 // ============================================================
 using System.Collections.Generic;
 using Gomies.Core;
@@ -15,10 +17,10 @@ namespace Gomies.Fall
     public class FallFx : MonoBehaviour
     {
         FallPhase _phase;
-        ParticleSystem _goo;
+        ParticleSystem _goo, _wind;
         readonly List<Ring> _rings = new List<Ring>();
         Mesh _ringMesh;
-        float _trailT;
+        float _trailT, _windAcc;
 
         class Ring { public Transform tr; public Material mat; public float t, life, size; public bool on; }
 
@@ -47,6 +49,65 @@ namespace Gomies.Fall
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
             _ringMesh = ProcMesh.Torus(1f, 0.07f, 6, 48);
+            _wind = CreateWind();
+        }
+
+        // lignes de vitesse : fines particules étirées qui défilent vers le haut
+        ParticleSystem CreateWind()
+        {
+            var go = new GameObject("WindFx");
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.maxParticles = 160;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = 0f;
+            var em = ps.emission;
+            em.enabled = false;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.07f;
+            r.lengthScale = 2f;
+            r.sharedMaterial = FallMaterials.Streak();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(0f, 1f) });
+            col.color = new ParticleSystem.MinMaxGradient(g);
+            return ps;
+        }
+
+        void UpdateWind(float dt)
+        {
+            var you = _phase && _phase.Running ? _phase.You : null;
+            if (you == null || you.State != FallState.Falling || !you.Body || Accessibility.ReduceMotion) { _windAcc = 0f; return; }
+            var cfg = _phase.config ? _phase.config : FallConfig.Active;
+            var v = you.Body.Vel();
+            float k = Mathf.InverseLerp(0.45f, 1f, -v.y / Mathf.Max(1f, cfg.fall.maxSpeed));
+            if (you.TurboT > 0f || you.DiveT > 0f) k = Mathf.Max(k, 0.7f);
+            if (k <= 0f) { _windAcc = 0f; return; }
+            _windAcc += dt * Mathf.Lerp(10f, 70f, k);
+            var ep = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            var p = you.Body.position;
+            float rise = Mathf.Max(8f, -v.y) * 0.5f;
+            while (_windAcc >= 1f)
+            {
+                _windAcc -= 1f;
+                float a = Random.value * Mathf.PI * 2f, rad = Random.Range(1.4f, 4.2f);
+                // devant le Gomie (en dessous) : il les traverse en tombant
+                ep.position = p + new Vector3(Mathf.Cos(a) * rad, -Random.Range(1f, 7f), Mathf.Sin(a) * rad);
+                ep.velocity = new Vector3(v.x * 0.6f, rise, v.z * 0.6f);
+                ep.startSize = Random.Range(0.035f, 0.07f);
+                ep.startLifetime = Random.Range(0.25f, 0.4f);
+                ep.startColor = new Color(0.8f, 0.92f, 1f, 0.3f + 0.45f * k);
+                _wind.Emit(ep, 1);
+            }
         }
 
         void OnEnable() { if (_phase) _phase.Event += OnEvent; }
@@ -91,6 +152,7 @@ namespace Gomies.Fall
         void Update()
         {
             float dt = Time.deltaTime;
+            UpdateWind(dt);
             // traînée turbo / plongeon
             _trailT -= dt;
             if (_trailT <= 0f && _phase && _phase.Running)

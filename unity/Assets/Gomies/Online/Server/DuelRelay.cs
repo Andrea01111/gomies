@@ -4,7 +4,12 @@
 //  · fait passer les paquets entre les deux joueurs (et rien d'autre :
 //    l'invité ne peut parler qu'à l'hôte, avec ses seuls paquets) ;
 //  · donne l'heure (Ping/Pong) et fixe le GO commun quand les deux sont prêts ;
-//  · garde le siège d'un joueur déconnecté pendant GraceMs ; au-delà, abandon ;
+//  · garde le siège d'un joueur déconnecté pendant GraceMs ; au-delà, abandon.
+//    Pendant la coupure, les paquets qui comptent (gestes de l'invité,
+//    événements de l'hôte) attendent dans une file bornée et sont rejoués
+//    au retour, avec le dernier instantané ; un joueur qui revient après
+//    la fin reçoit le verdict ;
+//  · ferme les connexions muettes (pas de présentation) et les inondations ;
 //  · OBSERVE les événements de l'hôte et les atterrissages de l'invité
 //    pour l'arbitre : c'est ce journal-là qui fait foi, pas les rapports.
 // Indépendant du transport (IRelayEndpoint) : LoopbackNetwork en test,
@@ -35,6 +40,11 @@ namespace Gomies.Online.Server
         public DuelVerdict verdict;
         public DuelStats stats;
         public bool hostEnded;
+        /// <summary>Paquets gardés pour un siège déconnecté (rejoués à son retour).</summary>
+        public readonly Queue<byte[]>[] backlog = { new Queue<byte[]>(), new Queue<byte[]>() };
+        /// <summary>Dernier instantané de l'hôte (renvoyé à l'invité qui revient).</summary>
+        public byte[] lastSnapshot;
+        public bool logOverflow;
 
         public bool Started => startAt >= 0;
         public bool Closed => verdict != null;
@@ -54,12 +64,21 @@ namespace Gomies.Online.Server
         public long ReportTimeoutMs = 10_000;
         /// <summary>Paquets max par seconde et par joueur (au-delà : ignorés).</summary>
         public int MaxPacketsPerSecond = 120;
+        /// <summary>Au-delà de ce multiple de la limite dans la même seconde : connexion fermée (inondation).</summary>
+        public int FloodFactor = 3;
+        /// <summary>Une connexion doit se présenter (Hello) dans ce délai (ms).</summary>
+        public long HelloTimeoutMs = 10_000;
+        /// <summary>Paquets gardés au plus par siège déconnecté.</summary>
+        public int MaxBacklog = 512;
+        /// <summary>Événements de l'hôte enregistrés au plus par partie (une vraie partie en fait quelques centaines).</summary>
+        public int MaxLogEvents = 6000;
 
         readonly IClock _clock;
         readonly byte[] _secret;
         readonly Dictionary<string, DuelRoom> _rooms = new Dictionary<string, DuelRoom>();
         readonly Dictionary<IPeerLink, (DuelRoom room, int seat)> _bySeat = new Dictionary<IPeerLink, (DuelRoom, int)>();
         readonly Dictionary<IPeerLink, (long second, int count)> _rate = new Dictionary<IPeerLink, (long, int)>();
+        readonly Dictionary<IPeerLink, long> _pending = new Dictionary<IPeerLink, long>();
         readonly object _lock = new object();
 
         /// <summary>Verdict prononcé (le serveur met les profils à jour).</summary>
@@ -94,13 +113,20 @@ namespace Gomies.Online.Server
         }
 
         // ============================================================
-        public void OnConnected(IPeerLink peer) { }
+        public void OnConnected(IPeerLink peer)
+        {
+            lock (_lock) _pending[peer] = _clock.NowMs;
+        }
+
+        /// <summary>Salles ouvertes et connexions en attente de présentation (surveillance).</summary>
+        public (int rooms, int pending) Counts { get { lock (_lock) return (_rooms.Count, _pending.Count); } }
 
         public void OnDisconnected(IPeerLink peer, string reason)
         {
             lock (_lock)
             {
                 _rate.Remove(peer);
+                _pending.Remove(peer);
                 if (!_bySeat.TryGetValue(peer, out var s)) return;
                 _bySeat.Remove(peer);
                 var r = s.room;
@@ -117,9 +143,10 @@ namespace Gomies.Online.Server
             DuelPacket p;
             try { p = PacketCodec.Decode(data); }
             catch (FormatException) { peer.Close("paquet invalide"); return; }
+            bool flood = false;
             lock (_lock)
             {
-                if (!Allow(peer)) return;
+                if (!Allow(peer, out flood)) goto refused;
                 if (!_bySeat.TryGetValue(peer, out var s))
                 {
                     if (p.kind == PacketKind.Hello) Join(peer, p);
@@ -127,25 +154,38 @@ namespace Gomies.Online.Server
                     return;
                 }
                 Route(s.room, s.seat, peer, p);
+                return;
             }
+        refused:
+            if (flood) peer.Close("trop de paquets");
         }
 
-        bool Allow(IPeerLink peer)
+        bool Allow(IPeerLink peer, out bool flood)
         {
             long sec = _clock.NowMs / 1000;
             _rate.TryGetValue(peer, out var r);
             if (r.second != sec) r = (sec, 0);
             r.count++;
             _rate[peer] = r;
+            flood = r.count > MaxPacketsPerSecond * Math.Max(1, FloodFactor);
             return r.count <= MaxPacketsPerSecond;
         }
 
         void Join(IPeerLink peer, DuelPacket hello)
         {
             var r = Room(hello.matchId);
-            if (r == null || r.Closed) { Refuse(peer, "Partie introuvable ou terminée"); return; }
-            int seat = hello.token.StartsWith("1.", StringComparison.Ordinal) ? 1 : 0;
-            if (!FixedEquals(hello.token, SeatToken(r.matchId, (DuelSeat)seat, r.accounts[seat]))) { Refuse(peer, "Jeton de salle invalide"); return; }
+            string token = hello.token ?? "";
+            if (r == null) { Refuse(peer, "Partie introuvable ou terminée"); return; }
+            int seat = token.StartsWith("1.", StringComparison.Ordinal) ? 1 : 0;
+            if (!ServerAccounts.FixedEquals(token, SeatToken(r.matchId, (DuelSeat)seat, r.accounts[seat]))) { Refuse(peer, "Jeton de salle invalide"); return; }
+            _pending.Remove(peer);
+            if (r.Closed)
+            {
+                // revenu après la fin (coupure au mauvais moment) : il reçoit quand même le verdict
+                Send(peer, new DuelPacket { kind = PacketKind.Verdict, verdict = r.verdict });
+                peer.Close("partie terminée");
+                return;
+            }
             var old = r.peers[seat];
             if (old != null && old != peer) { _bySeat.Remove(old); old.Close("connexion remplacée"); }
             r.peers[seat] = peer;
@@ -155,6 +195,10 @@ namespace Gomies.Online.Server
             Send(peer, new DuelPacket { kind = PacketKind.Welcome, seat = (DuelSeat)seat, flag = other, serverTime = _clock.NowMs });
             SendTo(r, 1 - seat, new DuelPacket { kind = PacketKind.Peer, flag = true });
             if (r.Started) Send(peer, new DuelPacket { kind = PacketKind.Start, serverTime = r.startAt });
+            // ce qui s'est passé pendant la coupure, dans l'ordre, puis l'état le plus récent de l'arène
+            var q = r.backlog[seat];
+            while (q.Count > 0) peer.Send(q.Dequeue());
+            if (seat == 1 && r.lastSnapshot != null) peer.Send(r.lastSnapshot);
         }
 
         void Refuse(IPeerLink peer, string why)
@@ -189,7 +233,7 @@ namespace Gomies.Online.Server
                     if (r.endAt < 0) r.endAt = now;
                     return;
                 case PacketKind.Report:
-                    if (p.report == null) return;
+                    if (p.report == null || r.reports[seat] != null) return; // le premier rapport fait foi
                     p.report.seat = (DuelSeat)seat;  // on ne croit pas le siège annoncé
                     r.reports[seat] = p.report;
                     if (r.endAt < 0) r.endAt = now;
@@ -210,8 +254,11 @@ namespace Gomies.Online.Server
                 case PacketKind.Cast when !host:
                     break;
                 case PacketKind.Snapshot when host:
-                    break;
+                    r.lastSnapshot = PacketCodec.Encode(p);
+                    if (r.peers[1] != null) r.peers[1].Send(r.lastSnapshot);
+                    return;
                 case PacketKind.Event when host:
+                    if (r.log.Count >= MaxLogEvents) { r.logOverflow = true; return; }
                     var e = p.ev;
                     e.t = Math.Min(e.t, r.MatchTime(now) + 2f); // l'hôte ne peut pas dater dans le futur
                     p.ev = e;
@@ -232,8 +279,12 @@ namespace Gomies.Online.Server
         public void Tick()
         {
             long now = _clock.NowMs;
+            List<IPeerLink> mute = null;
             lock (_lock)
             {
+                foreach (var kv in _pending)
+                    if (now - kv.Value > HelloTimeoutMs) (mute ??= new List<IPeerLink>()).Add(kv.Key);
+                if (mute != null) foreach (var m in mute) _pending.Remove(m);
                 var done = new List<string>();
                 foreach (var r in _rooms.Values)
                 {
@@ -262,6 +313,7 @@ namespace Gomies.Online.Server
                 }
                 foreach (var id in done) _rooms.Remove(id);
             }
+            if (mute != null) foreach (var m in mute) m.Close("présentation attendue");
         }
 
         void TryJudge(DuelRoom r, long now, bool force)
@@ -272,6 +324,11 @@ namespace Gomies.Online.Server
             var lim = RefereeLimits.For(r.setup);
             r.verdict = DuelReferee.JudgeOnline(r.matchId, r.log.Events, r.guestLandings, r.reports[0], r.reports[1], r.forfeit, lim, out var st);
             r.stats = st;
+            if (r.logOverflow && r.verdict.Counts)
+            {
+                r.verdict.status = VerdictStatus.Rejected; r.verdict.winner = DuelSeat.B; r.verdict.reason = MatchReasonsWire.Forfeit;
+                r.verdict.note = "journal de l'hôte anormalement long";
+            }
             if (r.endAt < 0) r.endAt = now;
             Broadcast(r, new DuelPacket { kind = PacketKind.Verdict, verdict = r.verdict });
             Judged?.Invoke(r);
@@ -292,15 +349,21 @@ namespace Gomies.Online.Server
             for (int s = 0; s < 2; s++) r.peers[s]?.Send(bytes);
         }
 
-        void SendTo(DuelRoom r, int seat, DuelPacket p) => r.peers[seat]?.Send(PacketCodec.Encode(p));
-        static void Send(IPeerLink peer, DuelPacket p) => peer.Send(PacketCodec.Encode(p));
-
-        static bool FixedEquals(string a, string b)
+        void SendTo(DuelRoom r, int seat, DuelPacket p)
         {
-            if (a == null || b == null || a.Length != b.Length) return false;
-            int d = 0;
-            for (int i = 0; i < a.Length; i++) d |= a[i] ^ b[i];
-            return d == 0;
+            var bytes = PacketCodec.Encode(p);
+            var peer = r.peers[seat];
+            if (peer != null) { peer.Send(bytes); return; }
+            // siège vide : on garde ce qui change la partie (pas les fantômes ni les instantanés, remplacés par le dernier)
+            if (r.Closed || !Kept(p.kind)) return;
+            var q = r.backlog[seat];
+            if (q.Count >= MaxBacklog) q.Dequeue();
+            q.Enqueue(bytes);
         }
+
+        static bool Kept(PacketKind k) =>
+            k == PacketKind.Land || k == PacketKind.Merge || k == PacketKind.Drag || k == PacketKind.Cast ||
+            k == PacketKind.Event || k == PacketKind.End || k == PacketKind.Forfeit;
+        static void Send(IPeerLink peer, DuelPacket p) => peer.Send(PacketCodec.Encode(p));
     }
 }

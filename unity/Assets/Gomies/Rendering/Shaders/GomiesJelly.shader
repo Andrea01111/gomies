@@ -24,25 +24,35 @@ Shader "Gomies/Jelly"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        // Réglages communs à tous les Gomies (matériau partagé).
         CBUFFER_START(UnityPerMaterial)
-            half4 _BaseColor;
-            half4 _OwnerColor;
-            half _OutlineWidth;
-            half _Wobble;
-            float _Seed;
             half _Sparkle;
             half4 _RimColor;
             half _RimPower;
-            half4 _Flash;
         CBUFFER_END
+
+        // Valeurs propres à chaque Gomie, posées par MaterialPropertyBlock (GomieSkin) :
+        // tableau d'instancing GPU → tous les Gomies qui partagent le maillage du corps
+        // sont dessinés en un seul draw call par passe (au lieu d'un par Gomie et par passe).
+        // Sans instancing (variante non instanciée), ce sont des constantes ordinaires.
+        UNITY_INSTANCING_BUFFER_START(GomieProps)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _BaseColor)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _OwnerColor)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Flash)
+            UNITY_DEFINE_INSTANCED_PROP(float, _OutlineWidth)
+            UNITY_DEFINE_INSTANCED_PROP(float, _Wobble)
+            UNITY_DEFINE_INSTANCED_PROP(float, _Seed)
+        UNITY_INSTANCING_BUFFER_END(GomieProps)
+        #define GOMIE_PROP(name) UNITY_ACCESS_INSTANCED_PROP(GomieProps, name)
 
         // Déplacement gélatineux (formule identique au prototype).
         float3 JellyDisplace(float3 positionOS, float3 normalOS)
         {
-            float t = _Time.y + _Seed;
+            // UNITY_SETUP_INSTANCE_ID doit avoir été appelé (accès aux valeurs du Gomie)
+            float t = _Time.y + GOMIE_PROP(_Seed);
             float w = sin(positionOS.y * 9.0 + positionOS.x * 3.0 + t * 15.0) * 0.6
                     + sin(positionOS.x * 7.3 - positionOS.z * 4.0 - t * 11.0) * 0.4;
-            return positionOS + normalOS * (_Wobble * w);
+            return positionOS + normalOS * (GOMIE_PROP(_Wobble) * w);
         }
         ENDHLSL
 
@@ -90,7 +100,7 @@ Shader "Gomies/Jelly"
             half Sparkle(float3 p, float t)
             {
                 float3 id = floor(p);
-                float h = Hash13(id + _Seed);
+                float h = Hash13(id + GOMIE_PROP(_Seed));
                 float3 c = float3(Hash13(id + 17.1), Hash13(id + 31.7), Hash13(id + 51.3)) * 0.42 + 0.29;
                 float d = length(frac(p) - c);
                 float tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 2.6 + h * 44.0));
@@ -118,12 +128,13 @@ Shader "Gomies/Jelly"
                 UNITY_SETUP_INSTANCE_ID(i);
                 half3 n = normalize(i.normalWS);
                 half3 v = normalize(GetWorldSpaceViewDir(i.positionWS));
-                half3 col = GomiesToonLighting(_BaseColor.rgb, i.positionWS, n);
+                half3 col = GomiesToonLighting((half3)GOMIE_PROP(_BaseColor).rgb, i.positionWS, n);
 
                 half fres = pow(1.0h - abs(dot(n, v)), _RimPower);
-                half sp = Sparkle(i.positionOS * 6.5, _Time.y + _Seed) * _Sparkle;
+                half sp = Sparkle(i.positionOS * 6.5, _Time.y + GOMIE_PROP(_Seed)) * _Sparkle;
                 col += fres * _RimColor.rgb + sp * half3(0.42h, 0.42h, 0.40h) * (0.5h + fres);
-                col += _Flash.rgb * _Flash.a;
+                half4 flash = (half4)GOMIE_PROP(_Flash);
+                col += flash.rgb * flash.a;
                 col = MixFog(col, i.fog);
                 return half4(col, 1);
             }
@@ -155,6 +166,7 @@ Shader "Gomies/Jelly"
             {
                 float4 positionCS : SV_POSITION;
                 half fog : TEXCOORD0;
+                half3 color : TEXCOORD1; // couleur du camp, lue au sommet (pas d'instancing au fragment)
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -164,15 +176,16 @@ Shader "Gomies/Jelly"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 float3 n = normalize(v.normalOS);
-                float3 pos = JellyDisplace(v.positionOS.xyz, n) + n * _OutlineWidth;
+                float3 pos = JellyDisplace(v.positionOS.xyz, n) + n * GOMIE_PROP(_OutlineWidth);
                 o.positionCS = TransformObjectToHClip(pos);
+                o.color = (half3)GOMIE_PROP(_OwnerColor).rgb;
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                return half4(MixFog(_OwnerColor.rgb, i.fog), 1);
+                return half4(MixFog(i.color, i.fog), 1);
             }
             ENDHLSL
         }
@@ -189,7 +202,7 @@ Shader "Gomies/Jelly"
             #pragma multi_compile_instancing
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include "GomiesShadowCaster.hlsl"
-            Varyings vert(Attributes v) { return ShadowVert(v, JellyDisplace(v.positionOS.xyz, v.normalOS)); }
+            Varyings vert(Attributes v) { UNITY_SETUP_INSTANCE_ID(v); return ShadowVert(v, JellyDisplace(v.positionOS.xyz, v.normalOS)); }
             half4 frag(Varyings i) : SV_Target { return 0; }
             ENDHLSL
         }
@@ -205,7 +218,7 @@ Shader "Gomies/Jelly"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "GomiesShadowCaster.hlsl"
-            Varyings vert(Attributes v) { return DepthVert(v, JellyDisplace(v.positionOS.xyz, v.normalOS)); }
+            Varyings vert(Attributes v) { UNITY_SETUP_INSTANCE_ID(v); return DepthVert(v, JellyDisplace(v.positionOS.xyz, v.normalOS)); }
             half4 frag(Varyings i) : SV_Target { return i.positionCS.z; }
             ENDHLSL
         }

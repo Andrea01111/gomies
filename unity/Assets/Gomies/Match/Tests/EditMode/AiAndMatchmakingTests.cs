@@ -89,6 +89,18 @@ namespace Gomies.Match.Tests
             }
         }
 
+        // équilibrage (déc. 2026) : un joueur « Normal » gagne ~85 % contre Facile, ~30 % contre
+        // Difficile et ~10 % contre Expert ; les niveaux du haut restent battables
+        [Test]
+        public void Normal_StillBeatsHigherLevels_Sometimes()
+        {
+            int d = Wins(AiDifficulty.Normal, AiDifficulty.Difficile, 100);
+            int e = Wins(AiDifficulty.Normal, AiDifficulty.Expert, 100);
+            Assert.That(d, Is.InRange(18, 45), $"Normal contre Difficile : {d}/100");
+            Assert.That(e, Is.InRange(5, 25), $"Normal contre Expert : {e}/100");
+            Assert.Greater(d, e);
+        }
+
         [Test]
         public void Mannequin_NeverScores()
         {

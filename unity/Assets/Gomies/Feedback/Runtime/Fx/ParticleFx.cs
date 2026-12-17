@@ -1,3 +1,4 @@
+using Gomies.Core;
 using UnityEngine;
 
 namespace Gomies.Feedback
@@ -102,6 +103,7 @@ namespace Gomies.Feedback
         public void Burst(Vector3 pos, Color color, int n = 8, float power = 6f, float up = 4f,
                           float size = 0.14f, float life = 0.7f)
         {
+            n = Perf.Count(n); // moins de gouttes sur les paliers bas
             for (int k = 0; k < n; k++)
             {
                 float a = Random.value * Mathf.PI * 2f;
@@ -149,6 +151,7 @@ namespace Gomies.Feedback
 
         public void Sparkle(Vector3 pos, Color color, int n, float radius, float speed, float size = 0.6f)
         {
+            n = Perf.Count(n);
             for (int k = 0; k < n; k++)
             {
                 Vector3 dir = Random.onUnitSphere;
@@ -237,6 +240,7 @@ namespace Gomies.Feedback
 
         public void ConfettiBurst(Vector3 center, int n = 90)
         {
+            n = Perf.Count(n);
             for (int k = 0; k < n; k++)
             {
                 _ep.position = center + new Vector3((Random.value - 0.5f) * 6f, 6f + Random.value * 8f, (Random.value - 0.5f) * 6f);

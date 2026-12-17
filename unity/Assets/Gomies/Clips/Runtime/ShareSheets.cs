@@ -60,7 +60,7 @@ namespace Gomies.Clips
                 using (var act = Activity())
                 using (var cls = new AndroidJavaClass(Plugin))
                 {
-                    bool ok = cls.CallStatic<bool>("share", act, r.filePath ?? "", r.mime ?? "", r.title ?? "Partager", ShareText.Of(r));
+                    bool ok = cls.CallStatic<bool>("share", act, r.filePath ?? "", r.mime ?? "", r.title ?? Gomies.Options.Loc.Or("share.default_title", "Partager"), ShareText.Of(r));
                     return Task.FromResult(ok ? ShareOutcome.Opened : ShareOutcome.Failed);
                 }
             }

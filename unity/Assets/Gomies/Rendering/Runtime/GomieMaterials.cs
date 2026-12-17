@@ -93,13 +93,17 @@ namespace Gomies.Rendering
             return m;
         }
 
-        /// <summary>Matériau Jelly partagé ; les valeurs par Gomie passent par MaterialPropertyBlock.</summary>
+        /// <summary>
+        /// Matériau Jelly partagé ; les valeurs par Gomie passent par MaterialPropertyBlock.
+        /// Instancing GPU activé : le shader range ces valeurs dans un tableau d'instancing,
+        /// donc tous les corps (même maillage) partent en un draw call par passe.
+        /// </summary>
         public static Material JellyShared
         {
             get
             {
                 EnsureInit();
-                if (_jellyShared == null) _jellyShared = new Material(_jelly) { name = "Jelly_Shared", enableInstancing = false };
+                if (_jellyShared == null) _jellyShared = new Material(_jelly) { name = "Jelly_Shared", enableInstancing = true };
                 return _jellyShared;
             }
         }
