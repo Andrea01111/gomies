@@ -238,11 +238,13 @@ def cmd_tests(args):
         for f, why in files.items():
             print(f"  {suite:40} {'sans ' + f:16} {why}")
     root = os.path.join(OUT, "tests")
-    sln = os.path.join(root, "Gomies.Ci.Tests.sln")
-    if os.path.exists(sln):
-        os.remove(sln)
-    if run(["dotnet", "new", "sln", "-n", "Gomies.Ci.Tests", "-o", root], stdout=subprocess.DEVNULL) or \
-       run(["dotnet", "sln", sln, "add"] + projects, stdout=subprocess.DEVNULL):
+    for old in glob.glob(os.path.join(root, "Gomies.Ci.Tests.sln*")):
+        os.remove(old)
+    if run(["dotnet", "new", "sln", "-n", "Gomies.Ci.Tests", "-o", root], stdout=subprocess.DEVNULL):
+        return 1
+    # .sln (SDK 8) ou .slnx (SDK 10+, préinstallé sur les runners GitHub)
+    sln = glob.glob(os.path.join(root, "Gomies.Ci.Tests.sln*"))[0]
+    if run(["dotnet", "sln", sln, "add"] + projects, stdout=subprocess.DEVNULL):
         return 1
     if args.no_run:
         return 0
