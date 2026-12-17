@@ -17,6 +17,8 @@ namespace UnityEngine.Rendering
     public class MinFloatParameter : FloatParameter { }
     public class BoolParameter : VolumeParameter<bool> { }
     public class ColorParameter : VolumeParameter<Color> { }
+    public class IntParameter : VolumeParameter<int> { }
+    public class ClampedIntParameter : IntParameter { }
     public class Vector2Parameter : VolumeParameter<Vector2> { }
 
     public class VolumeComponent : ScriptableObject
@@ -50,8 +52,12 @@ namespace UnityEngine.Rendering.Universal
     public sealed class TonemappingModeParameter : VolumeParameter<TonemappingMode> { }
     public enum AntialiasingMode { None, FastApproximateAntialiasing, SubpixelMorphologicalAntiAliasing, TemporalAntiAliasing }
 
+    public enum BloomDownscaleMode { Half, Quarter }
+    public sealed class BloomDownscaleParameter : VolumeParameter<BloomDownscaleMode> { }
     public sealed class Bloom : VolumeComponent
     {
+        public BloomDownscaleParameter downscale = new BloomDownscaleParameter();
+        public ClampedIntParameter maxIterations = new ClampedIntParameter();
         public MinFloatParameter threshold = new MinFloatParameter();
         public MinFloatParameter intensity = new MinFloatParameter();
         public ClampedFloatParameter scatter = new ClampedFloatParameter();
@@ -79,8 +85,18 @@ namespace UnityEngine.Rendering.Universal
 
     public abstract class ScriptableRendererData : ScriptableObject { }
     public class UniversalRendererData : ScriptableRendererData { }
+    public enum UpscalingFilterSelection { Auto, Linear, Point, FSR, STP }
     public class UniversalRenderPipelineAsset : RenderPipelineAsset
     {
+        public float renderScale { get; set; }
+        public int msaaSampleCount { get; set; }
+        public bool supportsHDR { get; set; }
+        public float shadowDistance { get; set; }
+        public int mainLightShadowmapResolution { get; set; }
+        public int colorGradingLutSize { get; set; }
+        public bool supportsDynamicBatching { get; set; }
+        public bool useSRPBatcher { get; set; }
+        public UpscalingFilterSelection upscalingFilter { get; set; }
         public static UniversalRenderPipelineAsset Create(ScriptableRendererData rendererData = null) => null;
         public override RenderPipeline CreatePipeline() => null;
     }

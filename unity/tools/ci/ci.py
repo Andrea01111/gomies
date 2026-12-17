@@ -262,6 +262,9 @@ RENAMES = [
     (r"\b(\w*(?:[rR]b|[bB]ody))\.linearDamping\b", r"\1.drag"),
     (r"\b(\w*(?:[rR]b|[bB]ody))\.angularDamping\b", r"\1.angularDrag"),
     (r"\bPhysicsMaterial(Combine)?\b", r"PhysicMaterial\1"),
+    # FrameTiming (2022.1+) : champs détaillés ramenés au temps CPU global de 2021.3
+    (r"\.cpu(MainThreadFrameTime|RenderThreadFrameTime|MainThreadPresentWaitTime)\b", r".cpuFrameTime"),
+    (r"\bPlayerSettings\.Android\.optimizedFramePacing\b", r"Gomies.Ci.AndroidPlayerSettings2022.optimizedFramePacing"),
     # Manipulator.(Un)RegisterCallbacks... : public en 2021.3, protected en Unity 6
     (r"\bprotected override void (RegisterCallbacksOnTarget|UnregisterCallbacksFromTarget)\b", r"public override void \1"),
 ]

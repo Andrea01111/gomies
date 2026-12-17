@@ -390,7 +390,7 @@ Sans éditeur, en local comme sur GitHub Actions (seul prérequis : .NET 8 et Py
 | `python3 unity/tools/ci/ci.py compile` | compile **chaque** asmdef (runtime, éditeur, tests) contre les DLL de référence Unity (NuGet `UnityEngine.Modules` 2021.3 + `UnityEditor.dll` de `Unity3D.SDK`) et `tools/ci/UnityStubs` (Input System, uGUI, URP, Painter2D, Test Framework). Les renommages Unity 6 (`linearVelocity`, `PhysicsMaterial`...) sont ramenés à l'ancien nom sur une copie. Les erreurs pointent vers le vrai fichier. |
 | `server/smoke.sh` | build du serveur, lancement, `/health`, compte invité, `/me`, refus sans jeton. |
 
-Couverture hors éditeur : 12 suites sur 13 (305 tests), dont `Gomies.Online.Tests.EditMode` (codec `StjCodec` hors Unity, `JsonUtilityCodec` sous Unity).
+Couverture hors éditeur : 13 suites sur 14 (376 tests), dont `Gomies.Online.Tests.EditMode` (codec `StjCodec` hors Unity, `JsonUtilityCodec` sous Unity).
 Restent **Unity seulement** : `Gomies.Character.Tests.PlayMode` (PhysX) et `FallTests.cs` (FallTube : GameObject et colliders réels).
 Nouveaux : `Gomies.Core.Tests` (paliers, camps, modes, profils d'IA, couleurs daltoniennes) et `Fall/Tests/EditMode/FallLogicTests.cs` (RNG seedé, maths, plateau).
 

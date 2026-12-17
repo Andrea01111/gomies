@@ -17,3 +17,9 @@ namespace UnityEditor.Build
         public static implicit operator BuildTargetGroup(NamedBuildTarget t) => t._group;
     }
 }
+
+namespace Gomies.Ci
+{
+    /// <summary>PlayerSettings.Android.optimizedFramePacing (2022+) : ci.py renomme l'appel vers ici.</summary>
+    public static class AndroidPlayerSettings2022 { public static bool optimizedFramePacing { get; set; } }
+}

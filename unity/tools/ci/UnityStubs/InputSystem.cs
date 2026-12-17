@@ -100,6 +100,10 @@ namespace UnityEngine.InputSystem
         public KeyControl xKey => null;
         public KeyControl yKey => null;
         public KeyControl zKey => null;
+        public KeyControl f1Key => null;
+        public KeyControl f2Key => null;
+        public KeyControl f3Key => null;
+        public KeyControl f4Key => null;
         public KeyControl digit0Key => null;
         public KeyControl digit1Key => null;
         public KeyControl digit2Key => null;
