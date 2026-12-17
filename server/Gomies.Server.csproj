@@ -13,6 +13,7 @@
     <RootNamespace>Gomies.ServerHost</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>CS0649;CS0414;CS0067</NoWarn>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;loadtest/**</DefaultItemExcludes>
   </PropertyGroup>
   <PropertyGroup>
     <GomiesSrc>$(MSBuildThisFileDirectory)../unity/Assets/Gomies/</GomiesSrc>
@@ -23,5 +24,8 @@
     <Compile Include="$(GomiesSrc)Match/Core/**/*.cs" Link="Shared/Match.Core/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(GomiesSrc)Online/Core/**/*.cs" Link="Shared/Online.Core/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(GomiesSrc)Online/Server/**/*.cs" Link="Shared/Online.Server/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
   </ItemGroup>
 </Project>
