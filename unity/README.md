@@ -373,3 +373,26 @@ arène → `ProjectileFired/Hit`, `Impact` (murs, barrières, chute sur un adver
 Détails : `Assets/Gomies/Online/README.md` (client, modes, validation) et `server/README.md` à la racine du dépôt (architecture serveur, contrat REST, anti-triche).
 Résumé : **Gomies > En ligne > Mode simulé**, puis Play sur `Main.unity` : compte invité créé, profil tenu par un serveur en mémoire,
 COMBAT trouve un rival simulé, duel synchronisé, verdict de l'arbitre puis récompenses décidées par le serveur.
+
+## Tests et CI (`unity/tools/ci`, `.github/workflows/ci.yml`)
+
+Sans éditeur, en local comme sur GitHub Actions (seul prérequis : .NET 8 et Python 3) :
+
+| Commande | Ce qu'elle vérifie |
+|---|---|
+| `python3 unity/tools/ci/ci.py tests` | exécute les tests EditMode : un projet NUnit par asmdef de test (même découpage qu'Unity), sources par chemin. Les asmdef C# pur sont compilés tels quels ; les fichiers moteur nécessaires (listés dans `SHIM_FILES` de `ci.py`) sont compilés contre `tools/ci/UnityShim` (Vector3, Quaternion, Mathf, JsonUtility via System.Text.Json, PlayerPrefs en mémoire). `--suite Gomies.Meta.Tests` pour une seule suite. |
+| `python3 unity/tools/ci/ci.py compile` | compile **chaque** asmdef (runtime, éditeur, tests) contre les DLL de référence Unity (NuGet `UnityEngine.Modules` 2021.3 + `UnityEditor.dll` de `Unity3D.SDK`) et `tools/ci/UnityStubs` (Input System, uGUI, URP, Painter2D, Test Framework). Les renommages Unity 6 (`linearVelocity`, `PhysicsMaterial`...) sont ramenés à l'ancien nom sur une copie. Les erreurs pointent vers le vrai fichier. |
+| `server/smoke.sh` | build du serveur, lancement, `/health`, compte invité, `/me`, refus sans jeton. |
+
+Couverture hors éditeur : 12 suites sur 13 (305 tests), dont `Gomies.Online.Tests.EditMode` (codec `StjCodec` hors Unity, `JsonUtilityCodec` sous Unity).
+Restent **Unity seulement** : `Gomies.Character.Tests.PlayMode` (PhysX) et `FallTests.cs` (FallTube : GameObject et colliders réels).
+Nouveaux : `Gomies.Core.Tests` (paliers, camps, modes, profils d'IA, couleurs daltoniennes) et `Fall/Tests/EditMode/FallLogicTests.cs` (RNG seedé, maths, plateau).
+
+**Ajouter un test** : rien à déclarer s'il ne touche que du C# pur. S'il a besoin d'un fichier moteur, l'ajouter à `SHIM_FILES` (et au shim
+l'API manquante) ; s'il a besoin d'une scène ou de la physique, le mettre en PlayMode ou dans `UNITY_ONLY` / `SHIM_SKIP_FILES`.
+Nouvelle API Unity/paquet utilisée par le code : si `compile` échoue en CI seulement, compléter le stub dans `tools/ci/UnityStubs`.
+
+**Job GameCI** (`Tests Unity`, EditMode + PlayMode dans Unity 6000.7, image `unityci/editor:ubuntu-6000.7.0f1-base-4`) : ignoré tant
+qu'aucune licence n'est configurée. Pour l'activer (Settings > Secrets and variables > Actions) :
+- licence Personal : `UNITY_LICENSE` (contenu du fichier `.ulf`, voir game-ci.github.io/docs/github/activation), `UNITY_EMAIL`, `UNITY_PASSWORD` ;
+- licence Pro : `UNITY_SERIAL`, `UNITY_EMAIL`, `UNITY_PASSWORD`.
